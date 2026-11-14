@@ -1,0 +1,3 @@
+# Templates and fixtures are compared byte for byte; keep git from changing their line endings.
+templates/** -text
+test/fixtures/** -text

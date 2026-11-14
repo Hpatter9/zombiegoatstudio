@@ -1,0 +1,37 @@
+# Zombie Goat Studio
+
+A local desktop app (Windows) that shows every project Hunter is building on one screen, launches Claude Code on backlog
+tasks, and runs the art request queue for images made in ChatGPT. One person, one machine: no accounts, no server.
+
+The repos are the truth: each project's state lives in its own `.studio/` folder as Markdown and JSON, committed to git.
+See `docs/SPEC.md` for the full spec and `docs/DECISIONS.md` for the answers to its open questions.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # the app with hot reload
+npm test           # the file layer's tests (Vitest)
+npm run typecheck
+npm run build      # into out/; npm start runs the built app
+```
+
+## Progress
+
+1. **Shell and project registry**: done. Window, sidebar, add a project by picking a folder, missing `.studio` files
+   created from `templates/`, home cards, shared asset libraries.
+2. Project files: Overview, Backlog, Log and Brief tabs, editing, file watching.
+3. Today view.
+4. Claude Code launcher.
+5. Art pipeline.
+
+## Layout
+
+```
+src/main/       Electron main: window, settings, registering projects, IPC
+src/preload/    the typed bridge (window.studio)
+src/renderer/   React screens and components
+src/shared/     types, the bridge's interface, line-by-line parsers
+templates/      starter files for a newly registered project
+test/           Vitest
+```
