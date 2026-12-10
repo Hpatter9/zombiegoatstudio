@@ -53,3 +53,19 @@ Borrowed from studio and planning tools: Codecks (decks that show counts and blo
 - **Backlog** defaults to a board (Now / Next / Later columns) with a list view, a text filter and tag filters. The
   layout choice is remembered in the renderer's local storage, which is app state, not project state.
 - **Shortcuts:** Ctrl+K, Alt+1…9 (projects), Ctrl+1…5 (tabs), G then H / T / A, N (new task), B (board or list), `?`.
+
+## GitHub projects (2026-12-10)
+
+- **A project can be a GitHub repo instead of a folder.** Add project offers both. A GitHub project is keyed
+  `github:owner/repo` in settings, with the branch it uses (the repo's default unless another is given).
+- **Same files, same rules.** The app reads `.studio/` and `CLAUDE.md` through the GitHub API. Each edit reads the file
+  fresh, changes only its lines and saves it as one commit (`Studio: tick T-012`, `Studio: add T-013 to Next`, ...).
+  If the file changed on GitHub in between, the edit is redone once on the new text; CLAUDE.md is refused instead.
+- **Registering a repo** adds any missing Studio files in one commit and never touches existing ones.
+- **Refreshing:** no file watching on GitHub. The app checks each GitHub project's branch head every 45 seconds while
+  the window is focused, and when it gains focus, and reloads a project whose head moved.
+- **Token:** a fine-grained personal access token (Contents: read and write), checked with GitHub and stored encrypted
+  with Electron's safeStorage (Windows DPAPI). If the OS can't encrypt, it is kept in memory only. With no saved
+  token, the app uses the GitHub CLI's (`gh auth token`) if it is signed in.
+- **Limits:** a GitHub project has no folder, so Open folder becomes Open on GitHub, and the Claude Code launcher
+  (milestone 4) and the art pipeline's file moves (milestone 5) will need a folder project.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AssetLibrary, ProjectSummary } from '@shared/types';
+import type { AssetLibrary, ProjectSummary, RegisterResult } from '@shared/types';
+import { AddProject } from './components/AddProject';
 import { Sidebar } from './components/Sidebar';
 import { buildCommands, CommandPalette, ShortcutHelp } from './components/CommandPalette';
 import { isTyping, TABS, type View } from './ui';
@@ -12,7 +13,7 @@ export function App() {
   const [libraries, setLibraries] = useState<AssetLibrary[]>([]);
   const [view, setView] = useState<View>({ kind: 'home' });
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [overlay, setOverlay] = useState<'palette' | 'help' | null>(null);
+  const [overlay, setOverlay] = useState<'palette' | 'help' | 'add' | null>(null);
 
   const refresh = useCallback(async () => {
     const [p, l] = await Promise.all([window.studio.listProjects(), window.studio.listLibraries()]);
@@ -82,20 +83,28 @@ export function App() {
     return () => clearTimeout(t);
   }, [notice]);
 
-  const addProject = async () => {
+  const registered = async (r: RegisterResult) => {
+    const name = r.summary?.project?.name ?? 'Project';
+    const where = r.summary?.github ? ' on GitHub, in one commit' : '';
+    setNotice({
+      text: r.created.length
+        ? `${name} registered. Added ${r.created.length} missing file${r.created.length === 1 ? '' : 's'}${where}: ${r.created.join(', ')}.`
+        : `${name} registered. Every Studio file was already there, so nothing was changed.`,
+    });
+    await refresh();
+    if (r.summary) setView({ kind: 'project', path: r.summary.path, tab: 'Overview' });
+  };
+
+  const addFolder = async () => {
     const r = await window.studio.addProject();
     if (!r.ok) {
       if (r.error !== 'cancelled') setNotice({ text: r.error ?? 'Could not register that folder.', bad: true });
       return;
     }
-    const name = r.summary?.project?.name ?? 'Project';
-    setNotice({
-      text: r.created.length
-        ? `${name} registered. Created ${r.created.length} missing file${r.created.length === 1 ? '' : 's'}: ${r.created.join(', ')}.`
-        : `${name} registered. Every Studio file was already there, so nothing was changed.`,
-    });
-    await refresh();
+    await registered(r);
   };
+
+  const addProject = () => setOverlay('add');
 
   const addLibrary = async () => {
     const r = await window.studio.addLibrary();
@@ -124,7 +133,7 @@ export function App() {
   const current = view.kind === 'project' ? projects?.find((p) => p.path === view.path) : undefined;
 
   const commands = useMemo(
-    () => buildCommands(projects ?? [], setView, { addProject: () => void addProject(), addLibrary: () => void addLibrary(), help: () => setOverlay('help') }),
+    () => buildCommands(projects ?? [], setView, { addProject, addLibrary: () => void addLibrary(), help: () => setOverlay('help') }),
     [projects],
   );
 
@@ -163,6 +172,7 @@ export function App() {
       </main>
       {overlay === 'palette' && <CommandPalette commands={commands} onClose={() => setOverlay(null)} />}
       {overlay === 'help' && <ShortcutHelp onClose={() => setOverlay(null)} />}
+      {overlay === 'add' && <AddProject onClose={() => setOverlay(null)} onFolder={() => void addFolder()} onAdded={(r) => void registered(r)} />}
       {notice && (
         <div className={`notice${notice.bad ? ' bad' : ''}`} role="status" onClick={() => setNotice(null)}>
           {notice.text}

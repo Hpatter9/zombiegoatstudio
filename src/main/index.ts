@@ -1,13 +1,16 @@
 // The Electron main process: the window, the settings, and every call that touches the machine.
 
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { CHANNELS, EVENTS } from '../shared/api';
-import type { ProjectEdit, RegisterResult } from '../shared/types';
-import { nameFromFolder, PROJECT_COLORS, readSummary, scaffoldProject } from './project';
+import type { GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectSummary, RegisteredProject, RegisterResult } from '../shared/types';
+import { GitHubClient, GitHubError, parseRepoRef } from './github';
+import { nameFromFolder, PROJECT_COLORS, readSummaryFrom, scaffoldProject, starterFiles } from './project';
+import { applyEditTo, readFilesFrom } from './projectFiles';
+import { GitHubSource, githubKey, LocalSource, type ProjectSource } from './source';
 import { samePath, SettingsStore } from './settings';
-import { applyEdit, readProjectFiles } from './projectFiles';
 import { TEMPLATES } from './templates';
 import { ProjectWatcher } from './watcher';
 
@@ -18,12 +21,73 @@ if (process.env.ZGS_USER_DATA) app.setPath('userData', process.env.ZGS_USER_DATA
 const store = new SettingsStore(app.getPath('userData'));
 let win: BrowserWindow | null = null;
 const watcher = new ProjectWatcher((projectPath) => win?.webContents.send(EVENTS.projectChanged, projectPath));
-const watchRegistered = () => watcher.sync(store.get().projects.map((p) => p.path));
+// Only folders are watched; GitHub projects are polled (see pollGitHub).
+const watchRegistered = () => watcher.sync(store.get().projects.filter((p) => !p.github).map((p) => p.path));
+const notifyChanged = (key: string) => win?.webContents.send(EVENTS.projectChanged, key);
 
-/** The registered project with this path, or undefined. The renderer can only touch registered projects. */
-function registered(projectPath: unknown): string | undefined {
+/** The registered project with this key, or undefined. The renderer can only touch registered projects. */
+function registered(projectPath: unknown): RegisteredProject | undefined {
   if (typeof projectPath !== 'string') return undefined;
-  return store.get().projects.find((p) => samePath(p.path, projectPath))?.path;
+  return store.get().projects.find((p) => samePath(p.path, projectPath));
+}
+
+// GitHub: the token comes from the app's settings (encrypted by the OS) or, failing that, the GitHub CLI.
+let client: GitHubClient | null = null;
+let clientVia: GitHubStatus['via'];
+let clientLoaded = false;
+
+function ghCliToken(): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile('gh', ['auth', 'token'], { timeout: 5000, windowsHide: true }, (err, out) => resolve(err ? null : out.trim() || null));
+  });
+}
+
+function storedToken(): string | null {
+  const t = store.get().githubToken;
+  if (!t) return null;
+  try {
+    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(t, 'base64')) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function getClient(): Promise<GitHubClient | null> {
+  if (clientLoaded) return client;
+  clientLoaded = true;
+  const saved = process.env.ZGS_GITHUB_TOKEN || storedToken();
+  if (saved) {
+    client = new GitHubClient(saved);
+    clientVia = 'app';
+  } else {
+    const cli = await ghCliToken();
+    client = cli ? new GitHubClient(cli) : null;
+    clientVia = cli ? 'gh-cli' : undefined;
+  }
+  return client;
+}
+
+async function sourceFor(p: RegisteredProject): Promise<ProjectSource> {
+  return p.github ? new GitHubSource(p.github, await getClient()) : new LocalSource(p.path);
+}
+
+async function summaryOf(p: RegisteredProject): Promise<ProjectSummary> {
+  if (!p.github) return readSummaryFrom(new LocalSource(p.path), nameFromFolder(p.path));
+  const s = await readSummaryFrom(await sourceFor(p), p.github.repo);
+  s.github = { ...p.github, url: `https://github.com/${p.github.owner}/${p.github.repo}` };
+  return s;
+}
+
+/** Asks GitHub whether any GitHub project's branch moved, and reloads the ones that did. */
+async function pollGitHub(): Promise<void> {
+  if (!win || !win.isFocused()) return;
+  for (const p of store.get().projects.filter((x) => x.github)) {
+    try {
+      if (await ((await sourceFor(p)) as GitHubSource).refresh(true)) notifyChanged(p.path);
+    } catch {
+      // Offline or the token went bad; the card says so on the next full read.
+    }
+  }
 }
 
 function today(): string {
@@ -98,8 +162,12 @@ async function isDir(p: string): Promise<boolean> {
   }
 }
 
+async function takenIds(): Promise<string[]> {
+  return (await Promise.all(store.get().projects.map(summaryOf))).flatMap((x) => (x.project ? [x.project.id] : []));
+}
+
 function registerIpc(): void {
-  ipcMain.handle(CHANNELS.listProjects, async () => Promise.all(store.get().projects.map((p) => readSummary(p.path))));
+  ipcMain.handle(CHANNELS.listProjects, async () => Promise.all(store.get().projects.map(summaryOf)));
 
   ipcMain.handle(CHANNELS.addProject, async (): Promise<RegisterResult> => {
     const folder = await pickFolder('Register a project folder');
@@ -110,7 +178,7 @@ function registerIpc(): void {
       return { ok: false, error: `${nameFromFolder(folder)} is already registered.`, created: [] };
     if (s.assetLibraries.some((l) => samePath(l.path, folder)))
       return { ok: false, error: 'That folder is registered as an asset library.', created: [] };
-    const taken = (await Promise.all(s.projects.map((p) => readSummary(p.path)))).flatMap((x) => (x.project ? [x.project.id] : []));
+    const taken = await takenIds();
     let created: string[];
     try {
       created = await scaffoldProject(folder, {
@@ -124,7 +192,7 @@ function registerIpc(): void {
     }
     await store.update((st) => st.projects.push({ path: folder, addedAt: new Date().toISOString() }));
     watchRegistered();
-    return { ok: true, created, summary: await readSummary(folder) };
+    return { ok: true, created, summary: await summaryOf({ path: folder, addedAt: '' }) };
   });
 
   ipcMain.handle(CHANNELS.removeProject, async (_e, projectPath: string) => {
@@ -158,20 +226,124 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.openFolder, async (_e, folderPath: string) => {
     // Only folders the app knows about can be opened.
     const s = store.get();
-    const known = [...s.projects.map((p) => p.path), ...s.assetLibraries.map((l) => l.path)];
+    const known = [...s.projects.filter((p) => !p.github).map((p) => p.path), ...s.assetLibraries.map((l) => l.path)];
     if (known.some((k) => samePath(k, folderPath))) await shell.openPath(folderPath);
   });
 
   ipcMain.handle(CHANNELS.readProjectFiles, async (_e, projectPath: string) => {
-    const root = registered(projectPath);
-    if (!root) throw new Error('That project is not registered.');
-    return readProjectFiles(root);
+    const p = registered(projectPath);
+    if (!p) throw new Error('That project is not registered.');
+    try {
+      return await readFilesFrom(await sourceFor(p));
+    } catch (e) {
+      throw new Error(e instanceof GitHubError ? `GitHub: ${e.message}` : (e as Error).message);
+    }
   });
 
   ipcMain.handle(CHANNELS.editProject, async (_e, projectPath: string, edit: ProjectEdit) => {
-    const root = registered(projectPath);
-    if (!root) throw new Error('That project is not registered.');
-    return applyEdit(root, edit, today());
+    const p = registered(projectPath);
+    if (!p) throw new Error('That project is not registered.');
+    const { changed, ...r } = await applyEditTo(await sourceFor(p), edit, today());
+    // Folders tell the app through the watcher; a GitHub commit has to be announced here.
+    if (changed && p.github) notifyChanged(p.path);
+    return r;
+  });
+
+  ipcMain.handle(CHANNELS.githubStatus, async (): Promise<GitHubStatus> => {
+    const c = await getClient();
+    if (!c) return { connected: false };
+    try {
+      return { connected: true, login: await c.login(), via: clientVia };
+    } catch (e) {
+      return { connected: false, via: clientVia, error: (e as Error).message };
+    }
+  });
+
+  ipcMain.handle(CHANNELS.githubConnect, async (_e, token: string): Promise<GitHubStatus> => {
+    const t = typeof token === 'string' ? token.trim() : '';
+    if (!t) return { connected: false, error: 'Paste a token first.' };
+    const c = new GitHubClient(t);
+    let login: string;
+    try {
+      login = await c.login();
+    } catch (e) {
+      return { connected: false, error: (e as Error).message };
+    }
+    client = c;
+    clientVia = 'app';
+    clientLoaded = true;
+    // Never written to disk in plain text: without the OS key store the token lasts until the app closes.
+    if (!safeStorage.isEncryptionAvailable())
+      return { connected: true, login, via: 'app', note: "This computer can't encrypt the token, so it is kept only until the app closes." };
+    await store.update((s) => {
+      s.githubToken = safeStorage.encryptString(t).toString('base64');
+    });
+    return { connected: true, login, via: 'app' };
+  });
+
+  ipcMain.handle(CHANNELS.githubDisconnect, async () => {
+    await store.update((s) => {
+      delete s.githubToken;
+    });
+    client = null;
+    clientVia = undefined;
+    clientLoaded = false;
+  });
+
+  ipcMain.handle(CHANNELS.githubListRepos, async (): Promise<GitHubRepoChoice[]> => {
+    const c = await getClient();
+    if (!c) throw new Error('GitHub is not connected.');
+    const added = new Set(store.get().projects.filter((p) => p.github).map((p) => p.path));
+    return (await c.listRepos()).map((r) => ({
+      fullName: r.fullName,
+      owner: r.owner,
+      repo: r.repo,
+      defaultBranch: r.defaultBranch,
+      private: r.private,
+      pushedAt: r.pushedAt,
+      description: r.description,
+      added: added.has(githubKey(r.owner, r.repo)),
+    }));
+  });
+
+  ipcMain.handle(CHANNELS.addGithubProject, async (_e, input: string, branchWanted?: string): Promise<RegisterResult> => {
+    const c = await getClient();
+    if (!c) return { ok: false, error: 'GitHub is not connected.', created: [] };
+    const ref = parseRepoRef(String(input ?? ''));
+    if (!ref) return { ok: false, error: 'Give the repo as owner/name or its github.com link.', created: [] };
+    const key = githubKey(ref.owner, ref.repo);
+    if (registered(key)) return { ok: false, error: `${ref.owner}/${ref.repo} is already registered.`, created: [] };
+    let info;
+    try {
+      info = await c.repo(ref.owner, ref.repo);
+    } catch (e) {
+      const status = (e as GitHubError).status;
+      return { ok: false, error: status === 404 ? `Can't see ${ref.owner}/${ref.repo}. Check the name, and that the token can read it.` : (e as Error).message, created: [] };
+    }
+    const github = { owner: info.owner, repo: info.repo, branch: branchWanted?.trim() || info.defaultBranch };
+    const src = new GitHubSource(github, c);
+    const problem = await src.check();
+    if (problem) return { ok: false, error: problem, created: [] };
+    // Like a folder: add any Studio files the repo is missing, never touching ones it has. On GitHub that's one commit.
+    let created: string[] = [];
+    try {
+      const existing = await src.read('.studio/project.json', { fresh: true });
+      let name = nameFromFolder(info.repo);
+      if (existing) {
+        try {
+          name = JSON.parse(existing).name || name;
+        } catch {
+          // A broken project.json is left as it is; the card reports it.
+        }
+      }
+      const files = starterFiles({ templates: TEMPLATES, date: today(), color: PROJECT_COLORS[store.get().projects.length % PROJECT_COLORS.length], takenIds: await takenIds() }, name);
+      created = await src.createMissing(files, 'Add Zombie Goat Studio files');
+    } catch (e) {
+      return { ok: false, error: `Couldn't add the Studio files on GitHub: ${(e as Error).message}`, created: [] };
+    }
+    const entry: RegisteredProject = { path: key, addedAt: new Date().toISOString(), github };
+    await store.update((s) => s.projects.push(entry));
+    return { ok: true, created, summary: await summaryOf(entry) };
   });
 }
 
@@ -180,6 +352,8 @@ app.whenReady().then(async () => {
   registerIpc();
   watchRegistered();
   createWindow();
+  setInterval(() => void pollGitHub(), 45_000);
+  win?.on('focus', () => void pollGitHub());
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

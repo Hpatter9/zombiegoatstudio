@@ -241,13 +241,13 @@ function Card({ p, onOpen }: { p: ProjectSummary; onOpen(tab?: Tab): void }) {
         <div className="card-title">
           <span className="card-name">{p.project?.name ?? p.path}</span>
           <span className="muted small">
-            {p.project?.type ?? 'project'} · last log {ago(p.lastLogDate)}
+            {p.github ? '🐙 GitHub' : (p.project?.type ?? 'project')} · last log {ago(p.lastLogDate)}
           </span>
         </div>
         {p.found && <HealthPill h={h} />}
       </div>
       {!p.found ? (
-        <div className="card-problem">The folder is missing: {p.path}</div>
+        <div className="card-problem">{p.problems[0] ?? `The folder is missing: ${p.path}`}</div>
       ) : (
         <>
           <div className="card-now">{p.nowLine ?? <span className="muted">Nothing under Now in STATUS.md.</span>}</div>

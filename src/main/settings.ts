@@ -30,10 +30,15 @@ export function normalizeSettings(raw: unknown): AppSettings {
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
   return {
     version: 1,
-    projects: list<RegisteredProject>(o.projects, (p) => p && typeof p.path === 'string'),
+    projects: list<RegisteredProject>(o.projects, (p) => p && typeof p.path === 'string').map((p) => {
+      const g = p.github as unknown as Record<string, unknown> | undefined;
+      const ok = g && typeof g.owner === 'string' && typeof g.repo === 'string' && typeof g.branch === 'string';
+      return ok ? p : { path: p.path, addedAt: p.addedAt };
+    }),
     assetLibraries: list<AssetLibrary>(o.assetLibraries, (l) => l && typeof l.path === 'string' && typeof l.name === 'string'),
     inboxDir: typeof o.inboxDir === 'string' && o.inboxDir ? o.inboxDir : d.inboxDir,
     today: list<TodayItem>(o.today, (t) => t && typeof t.projectPath === 'string' && typeof t.taskId === 'string'),
+    ...(typeof o.githubToken === 'string' && o.githubToken ? { githubToken: o.githubToken } : {}),
     window: {
       x: num(w.x),
       y: num(w.y),
@@ -83,6 +88,8 @@ export class SettingsStore {
 
 /** Two paths name the same folder (Windows paths are compared without case). */
 export function samePath(a: string, b: string): boolean {
+  // GitHub projects are keyed `github:owner/repo`, compared without case like GitHub does.
+  if (a.startsWith('github:') || b.startsWith('github:')) return a.toLowerCase() === b.toLowerCase();
   const na = path.resolve(a);
   const nb = path.resolve(b);
   return process.platform === 'win32' ? na.toLowerCase() === nb.toLowerCase() : na === nb;

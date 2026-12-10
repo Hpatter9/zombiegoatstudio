@@ -1,0 +1,149 @@
+// A small GitHub REST client: just what the app needs to read and write a repo's Studio files.
+// Plain fetch, no Electron, so it can be tested against a fake server.
+
+export class GitHubError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** The file changed on GitHub since it was read. */
+export class ConflictError extends GitHubError {}
+
+export interface RepoInfo {
+  owner: string;
+  repo: string;
+  fullName: string;
+  defaultBranch: string;
+  private: boolean;
+  url: string;
+  pushedAt: string;
+  description: string;
+}
+
+export interface RemoteFile {
+  text: string;
+  sha: string;
+}
+
+function toRepo(r: any): RepoInfo {
+  return {
+    owner: r.owner?.login ?? String(r.full_name).split('/')[0],
+    repo: r.name,
+    fullName: r.full_name,
+    defaultBranch: r.default_branch,
+    private: !!r.private,
+    url: r.html_url,
+    pushedAt: r.pushed_at ?? '',
+    description: r.description ?? '',
+  };
+}
+
+const enc = encodeURIComponent;
+/** A file path for a URL: each part encoded, slashes kept. */
+const filePath = (p: string) => p.split('/').map(enc).join('/');
+
+export class GitHubClient {
+  constructor(
+    private readonly token: string,
+    private readonly base = process.env.ZGS_GITHUB_API || 'https://api.github.com',
+  ) {}
+
+  private async req<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await fetch(this.base + path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'zombie-goat-studio',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 204) return undefined as T;
+    const data: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data?.message ? String(data.message) : `HTTP ${res.status}`;
+      if (res.status === 409 || (res.status === 422 && /sha|fast forward/i.test(msg))) throw new ConflictError(msg, res.status);
+      if (res.status === 401) throw new GitHubError('GitHub did not accept the token. Connect GitHub again.', 401);
+      if (res.status === 403 && /rate limit/i.test(msg)) throw new GitHubError('GitHub rate limit reached. Try again in a few minutes.', 403);
+      throw new GitHubError(msg, res.status);
+    }
+    return data as T;
+  }
+
+  async login(): Promise<string> {
+    return (await this.req<any>('GET', '/user')).login;
+  }
+
+  /** Repos the token can see, most recently pushed first. */
+  async listRepos(): Promise<RepoInfo[]> {
+    const out: RepoInfo[] = [];
+    for (let page = 1; page <= 5; page++) {
+      const batch = await this.req<any[]>('GET', `/user/repos?per_page=100&sort=pushed&page=${page}`);
+      out.push(...batch.map(toRepo));
+      if (batch.length < 100) break;
+    }
+    return out;
+  }
+
+  async repo(owner: string, repo: string): Promise<RepoInfo> {
+    return toRepo(await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}`));
+  }
+
+  /** The commit a branch points at. */
+  async head(owner: string, repo: string, branch: string): Promise<string> {
+    const r = await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}/git/ref/heads/${filePath(branch)}`);
+    return r.object.sha;
+  }
+
+  /** A text file at a branch, or null when it isn't there. */
+  async getFile(owner: string, repo: string, path: string, branch: string): Promise<RemoteFile | null> {
+    try {
+      const r = await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}/contents/${filePath(path)}?ref=${enc(branch)}`);
+      if (Array.isArray(r) || r.type !== 'file') return null;
+      return { text: Buffer.from(r.content ?? '', 'base64').toString('utf8'), sha: r.sha };
+    } catch (e) {
+      if (e instanceof GitHubError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Writes one file as one commit. `sha` is the version it replaces (from getFile); without one the file must not exist.
+   * Throws ConflictError if the file changed or appeared in the meantime.
+   */
+  async putFile(owner: string, repo: string, path: string, opts: { text: string; sha?: string; message: string; branch: string }): Promise<string> {
+    const r = await this.req<any>('PUT', `/repos/${enc(owner)}/${enc(repo)}/contents/${filePath(path)}`, {
+      message: opts.message,
+      content: Buffer.from(opts.text, 'utf8').toString('base64'),
+      branch: opts.branch,
+      ...(opts.sha ? { sha: opts.sha } : {}),
+    });
+    return r.content.sha;
+  }
+
+  /** Adds several new files in a single commit on top of the branch. Fails with ConflictError if the branch moved. */
+  async commitFiles(owner: string, repo: string, branch: string, files: Record<string, string>, message: string): Promise<void> {
+    const R = `/repos/${enc(owner)}/${enc(repo)}`;
+    const parent = await this.head(owner, repo, branch);
+    const commit = await this.req<any>('GET', `${R}/git/commits/${parent}`);
+    const tree = await this.req<any>('POST', `${R}/git/trees`, {
+      base_tree: commit.tree.sha,
+      tree: Object.entries(files).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })),
+    });
+    const created = await this.req<any>('POST', `${R}/git/commits`, { message, tree: tree.sha, parents: [parent] });
+    await this.req('PATCH', `${R}/git/refs/heads/${filePath(branch)}`, { sha: created.sha, force: false });
+  }
+}
+
+/** "owner/repo", a github.com URL, or "git@github.com:owner/repo.git" → owner and repo. */
+export function parseRepoRef(input: string): { owner: string; repo: string } | null {
+  const s = input.trim().replace(/\.git$/, '').replace(/\/+$/, '');
+  const m = /^(?:https?:\/\/(?:www\.)?github\.com\/|git@github\.com:)?([\w.-]+)\/([\w.-]+)$/i.exec(s);
+  return m ? { owner: m[1], repo: m[2] } : null;
+}

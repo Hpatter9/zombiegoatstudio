@@ -54,7 +54,7 @@ export function Sidebar({ projects, libraries, view, onView, onAddProject, onAdd
               <span className="dot" style={{ background: p.project?.color ?? 'var(--muted)' }} />
               <span className="label">{p.project?.name ?? p.path}</span>
               {!p.found ? (
-                <span className="warn" title="Folder missing">
+                <span className="warn" title={p.problems[0] ?? 'Folder missing'}>
                   !
                 </span>
               ) : (

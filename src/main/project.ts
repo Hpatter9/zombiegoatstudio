@@ -6,6 +6,7 @@ import path from 'node:path';
 import { blockedLine, lastLogDate, nextTask, openArtCount, readProjectJson, recentLog, slugify, statusNowLine, taskCounts } from '../shared/summary';
 import type { ProjectJson, ProjectSummary } from '../shared/types';
 import { createExclusive, exists } from './fsAtomic';
+import { LocalSource, type ProjectSource } from './source';
 
 /** Colours handed to new projects in turn. */
 export const PROJECT_COLORS = ['#e8794a', '#5fb3a1', '#8f7cf0', '#d9b44a', '#e06a8a', '#5a9fe0', '#9cc35a'];
@@ -31,7 +32,7 @@ export interface ScaffoldOptions {
   takenIds: string[];
 }
 
-function fill(text: string, vars: Record<string, string>): string {
+export function fill(text: string, vars: Record<string, string>): string {
   return text.replace(/\{\{(\w+)\}\}/g, (m, k: string) => vars[k] ?? m);
 }
 
@@ -89,18 +90,15 @@ export async function scaffoldProject(root: string, opts: ScaffoldOptions): Prom
   return created;
 }
 
-async function readText(p: string): Promise<string | null> {
-  try {
-    return await fs.readFile(p, 'utf8');
-  } catch {
-    return null;
-  }
+/** Everything a home card shows, read fresh from a project folder's files. */
+export function readSummary(root: string): Promise<ProjectSummary> {
+  return readSummaryFrom(new LocalSource(root), nameFromFolder(root));
 }
 
-/** Everything a home card shows, read fresh from the project's files. */
-export async function readSummary(root: string): Promise<ProjectSummary> {
+/** Everything a home card shows, from wherever the project's files live. */
+export async function readSummaryFrom(src: ProjectSource, fallbackName: string): Promise<ProjectSummary> {
   const summary: ProjectSummary = {
-    path: root,
+    path: src.key,
     found: false,
     project: null,
     problems: [],
@@ -113,50 +111,69 @@ export async function readSummary(root: string): Promise<ProjectSummary> {
     openArt: 0,
     runningSession: false,
   };
-  try {
-    summary.found = (await fs.stat(root)).isDirectory();
-  } catch {
-    summary.found = false;
-  }
-  if (!summary.found) {
-    summary.problems.push('The folder is missing.');
+  const problem = await src.check();
+  if (problem) {
+    summary.problems.push(problem);
+    summary.project = readProjectJson({}, fallbackName);
     return summary;
   }
-  const studio = path.join(root, '.studio');
-  const projectText = await readText(path.join(studio, 'project.json'));
-  let raw: unknown = {};
-  if (projectText === null) summary.problems.push('.studio/project.json is missing.');
-  else {
-    try {
-      raw = JSON.parse(projectText);
-    } catch {
-      summary.problems.push('.studio/project.json is not valid JSON.');
+  summary.found = true;
+  try {
+    const [projectText, status, backlog, log, requests] = await Promise.all(
+      ['.studio/project.json', '.studio/STATUS.md', '.studio/BACKLOG.md', '.studio/LOG.md', '.studio/art/requests.json'].map((rel) => src.read(rel)),
+    );
+    let raw: unknown = {};
+    if (projectText === null) summary.problems.push('.studio/project.json is missing.');
+    else {
+      try {
+        raw = JSON.parse(projectText);
+      } catch {
+        summary.problems.push('.studio/project.json is not valid JSON.');
+      }
     }
-  }
-  summary.project = readProjectJson(raw, nameFromFolder(root));
-
-  const status = await readText(path.join(studio, 'STATUS.md'));
-  if (status !== null) {
-    summary.nowLine = statusNowLine(status);
-    summary.blocked = blockedLine(status);
-  }
-  const backlog = await readText(path.join(studio, 'BACKLOG.md'));
-  if (backlog !== null) {
-    summary.nextTask = nextTask(backlog);
-    summary.tasks = taskCounts(backlog);
-  }
-  const log = await readText(path.join(studio, 'LOG.md'));
-  if (log !== null) {
-    summary.lastLogDate = lastLogDate(log);
-    summary.recentLog = recentLog(log);
-  }
-  const requests = await readText(path.join(studio, 'art', 'requests.json'));
-  if (requests !== null) {
-    try {
-      summary.openArt = openArtCount(JSON.parse(requests));
-    } catch {
-      summary.problems.push('.studio/art/requests.json is not valid JSON.');
+    summary.project = readProjectJson(raw, fallbackName);
+    if (status !== null) {
+      summary.nowLine = statusNowLine(status);
+      summary.blocked = blockedLine(status);
     }
+    if (backlog !== null) {
+      summary.nextTask = nextTask(backlog);
+      summary.tasks = taskCounts(backlog);
+    }
+    if (log !== null) {
+      summary.lastLogDate = lastLogDate(log);
+      summary.recentLog = recentLog(log);
+    }
+    if (requests !== null) {
+      try {
+        summary.openArt = openArtCount(JSON.parse(requests));
+      } catch {
+        summary.problems.push('.studio/art/requests.json is not valid JSON.');
+      }
+    }
+  } catch (e) {
+    summary.problems.push(`Couldn't read the Studio files: ${(e as Error).message}`);
+    summary.project ??= readProjectJson({}, fallbackName);
   }
   return summary;
+}
+
+/** The starter files a new project gets, filled in. project.json is included. Paths are relative to the root. */
+export function starterFiles(opts: ScaffoldOptions, name: string): Record<string, string> {
+  const project: ProjectJson = {
+    id: uniqueId(slugify(name), opts.takenIds),
+    name,
+    type: 'game',
+    color: opts.color,
+    assetsDir: '',
+    sharedAssetRepos: [],
+    links: [],
+  };
+  const out: Record<string, string> = { '.studio/project.json': JSON.stringify(project, null, 2) + '\n' };
+  for (const rel of STUDIO_FILES) {
+    if (rel === '.studio/project.json') continue;
+    const text = rel.endsWith('.gitkeep') ? '' : opts.templates[rel];
+    if (text !== undefined) out[rel] = fill(text, { name, date: opts.date });
+  }
+  return out;
 }

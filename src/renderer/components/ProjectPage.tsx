@@ -60,19 +60,34 @@ export function ProjectPage({ summary, tab, onTab: setTab, onRemove, onNotice }:
           <div className="hero-title">
             <h1>{p?.name ?? summary.path}</h1>
             <div className="path muted" title={summary.path}>
-              {p?.type ?? 'project'} · {summary.path}
+              {p?.type ?? 'project'} ·{' '}
+              {summary.github ? (
+                <>
+                  🐙 {summary.github.owner}/{summary.github.repo} · branch {summary.github.branch}
+                </>
+              ) : (
+                summary.path
+              )}
             </div>
           </div>
           {summary.found && <HealthPill h={health(summary)} />}
           <div className="spacer" />
-          {p?.links.map((l) => (
+          {p?.links
+            .filter((l) => !summary.github || l.url.replace(/\/+$/, '').toLowerCase() !== summary.github.url.toLowerCase())
+            .map((l) => (
             <a key={l.url} className="button-link" href={l.url} target="_blank" rel="noreferrer">
               {l.label} ↗
             </a>
           ))}
-          <button onClick={() => void window.studio.openFolder(summary.path)} disabled={!summary.found}>
-            Open folder
-          </button>
+          {summary.github ? (
+            <a className="button-link" href={summary.github.url} target="_blank" rel="noreferrer">
+              Open on GitHub ↗
+            </a>
+          ) : (
+            <button onClick={() => void window.studio.openFolder(summary.path)} disabled={!summary.found}>
+              Open folder
+            </button>
+          )}
           <button className="danger" onClick={onRemove} title="Forget this project. Its files are not touched.">
             Remove
           </button>
@@ -125,7 +140,7 @@ export function ProjectPage({ summary, tab, onTab: setTab, onRemove, onNotice }:
       </div>
       <div className="tab-body">
         {!summary.found ? (
-          <p className="muted">The folder is missing, so there is nothing to show.</p>
+          <p className="muted">{summary.github ? "The repo can't be reached right now, so there is nothing to show." : 'The folder is missing, so there is nothing to show.'}</p>
         ) : files === null ? null : (
           <>
             {tab === 'Overview' && <OverviewTab files={files} edit={edit} onOpenLog={() => setTab('Log')} />}

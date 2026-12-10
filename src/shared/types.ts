@@ -36,10 +36,21 @@ export interface ArtRequest {
   [extra: string]: unknown;
 }
 
-/** A project folder Hunter has registered. Stored in app settings, not in the repo. */
+/** A GitHub repo and the branch whose Studio files the app reads and writes. */
+export interface GitHubRef {
+  owner: string;
+  repo: string;
+  branch: string;
+}
+
+/**
+ * A project Hunter has registered. Stored in app settings, not in the repo.
+ * `path` is the folder, or `github:owner/repo` for a project read from GitHub.
+ */
 export interface RegisteredProject {
   path: string;
   addedAt: string;
+  github?: GitHubRef;
 }
 
 /** A shared asset library (such as chronos-assets): a target for art, not a project. */
@@ -71,12 +82,16 @@ export interface AppSettings {
   inboxDir: string;
   today: TodayItem[];
   window: WindowState;
+  /** The GitHub token pasted into the app, encrypted with the OS key store (base64). Absent when using the GitHub CLI. */
+  githubToken?: string;
 }
 
 /** What a home card shows for one project. */
 export interface ProjectSummary {
   path: string;
-  /** False when the folder has gone missing since it was registered. */
+  /** Set for a project read from GitHub instead of a folder. */
+  github?: GitHubRef & { url: string };
+  /** False when the folder has gone missing (or the GitHub repo can't be reached). */
   found: boolean;
   project: ProjectJson | null;
   /** Problems reading the project's files, in plain words. */
@@ -128,4 +143,27 @@ export interface EditResult {
   ok: boolean;
   error?: string;
   files: ProjectFiles;
+}
+
+/** Whether the app can reach GitHub, and how it got its token. */
+export interface GitHubStatus {
+  connected: boolean;
+  login?: string;
+  /** Where the token came from: pasted into the app, or the GitHub CLI (`gh auth token`). */
+  via?: 'app' | 'gh-cli';
+  error?: string;
+  /** Something worth knowing even though it worked. */
+  note?: string;
+}
+
+export interface GitHubRepoChoice {
+  fullName: string;
+  owner: string;
+  repo: string;
+  defaultBranch: string;
+  private: boolean;
+  pushedAt: string;
+  description: string;
+  /** Already registered as a project. */
+  added: boolean;
 }

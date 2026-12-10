@@ -24,6 +24,8 @@ npm run dist:win   # Windows zip into release/ (unzip, run Zombie Goat Studio.ex
 2. **Project files**: done. Overview (status sections editable in place, latest log), Backlog (add, edit, tick, drag
    between groups), Log (all entries, add a manual one), Brief (CLAUDE.md). Files are watched and the app reloads
    when they change on disk.
+   - Projects can come from GitHub instead of a folder: edits are saved as small commits, and the app checks for
+     new pushes every 45 seconds.
    - UI pass: project health, a home dashboard with totals and recent activity, a board view for the backlog, a Ctrl+K
      command menu and keyboard shortcuts (press `?` in the app).
 3. Today view.

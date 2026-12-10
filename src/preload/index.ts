@@ -12,6 +12,11 @@ const api: StudioApi = {
   openFolder: (p) => ipcRenderer.invoke(CHANNELS.openFolder, p),
   readProjectFiles: (p) => ipcRenderer.invoke(CHANNELS.readProjectFiles, p),
   editProject: (p, edit) => ipcRenderer.invoke(CHANNELS.editProject, p, edit),
+  githubStatus: () => ipcRenderer.invoke(CHANNELS.githubStatus),
+  githubConnect: (token) => ipcRenderer.invoke(CHANNELS.githubConnect, token),
+  githubDisconnect: () => ipcRenderer.invoke(CHANNELS.githubDisconnect),
+  githubListRepos: () => ipcRenderer.invoke(CHANNELS.githubListRepos),
+  addGithubProject: (repo, branch) => ipcRenderer.invoke(CHANNELS.addGithubProject, repo, branch),
   onProjectChanged: (listener) => {
     const handler = (_e: unknown, projectPath: string) => listener(projectPath);
     ipcRenderer.on(EVENTS.projectChanged, handler);

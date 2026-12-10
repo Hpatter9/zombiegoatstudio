@@ -1,7 +1,7 @@
 // The bridge between the renderer and the main process. The renderer has no file or process
 // access of its own; everything goes through these calls.
 
-import type { AssetLibrary, EditResult, ProjectEdit, ProjectFiles, ProjectSummary, RegisterResult } from './types';
+import type { AssetLibrary, EditResult, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectFiles, ProjectSummary, RegisterResult } from './types';
 
 export interface StudioApi {
   /** Every registered project's card, in the order they were added. */
@@ -19,6 +19,15 @@ export interface StudioApi {
   readProjectFiles(projectPath: string): Promise<ProjectFiles>;
   /** Applies one edit to a registered project's files, and gives back the files as they now are. */
   editProject(projectPath: string, edit: ProjectEdit): Promise<EditResult>;
+  /** Whether GitHub is connected, and as whom. */
+  githubStatus(): Promise<GitHubStatus>;
+  /** Checks a personal access token with GitHub and saves it, encrypted. */
+  githubConnect(token: string): Promise<GitHubStatus>;
+  /** Forgets the saved token. */
+  githubDisconnect(): Promise<void>;
+  githubListRepos(): Promise<GitHubRepoChoice[]>;
+  /** Registers a GitHub repo (owner/name or a github.com link) as a project, on its default branch unless one is given. */
+  addGithubProject(repo: string, branch?: string): Promise<RegisterResult>;
   /** Called with a project's path whenever its Studio files change on disk. Returns a function that stops listening. */
   onProjectChanged(listener: (projectPath: string) => void): () => void;
 }
@@ -38,4 +47,9 @@ export const CHANNELS = {
   openFolder: 'shell:openFolder',
   readProjectFiles: 'project:readFiles',
   editProject: 'project:edit',
+  githubStatus: 'github:status',
+  githubConnect: 'github:connect',
+  githubDisconnect: 'github:disconnect',
+  githubListRepos: 'github:listRepos',
+  addGithubProject: 'github:addProject',
 } as const satisfies Record<Exclude<keyof StudioApi, 'onProjectChanged'>, string>;
