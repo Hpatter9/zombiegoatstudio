@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AssetLibrary, ProjectSummary } from '@shared/types';
-import { Sidebar, type View } from './components/Sidebar';
+import { Sidebar } from './components/Sidebar';
+import { buildCommands, CommandPalette, ShortcutHelp } from './components/CommandPalette';
+import { isTyping, TABS, type View } from './ui';
 import { Home } from './components/Home';
 import { ProjectPage } from './components/ProjectPage';
 import { Placeholder } from './components/Placeholder';
@@ -10,6 +12,7 @@ export function App() {
   const [libraries, setLibraries] = useState<AssetLibrary[]>([]);
   const [view, setView] = useState<View>({ kind: 'home' });
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [overlay, setOverlay] = useState<'palette' | 'help' | null>(null);
 
   const refresh = useCallback(async () => {
     const [p, l] = await Promise.all([window.studio.listProjects(), window.studio.listLibraries()]);
@@ -29,6 +32,47 @@ export function App() {
       window.removeEventListener('focus', onFocus);
     };
   }, [refresh]);
+
+  // Global keys. Single letters only count when no text field has focus.
+  const lastKey = useRef<{ key: string; at: number }>({ key: '', at: 0 });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = isTyping(e.target);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setOverlay((o) => (o === 'palette' ? null : 'palette'));
+        return;
+      }
+      if (overlay) return;
+      if (e.altKey && /^[1-9]$/.test(e.key)) {
+        const p = projects?.[Number(e.key) - 1];
+        if (p) {
+          e.preventDefault();
+          setView({ kind: 'project', path: p.path, tab: 'Overview' });
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && /^[1-5]$/.test(e.key)) {
+        e.preventDefault();
+        setView((v) => (v.kind === 'project' ? { ...v, tab: TABS[Number(e.key) - 1] } : v));
+        return;
+      }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === '?') {
+        setOverlay('help');
+        return;
+      }
+      const prev = lastKey.current;
+      lastKey.current = { key: e.key.toLowerCase(), at: Date.now() };
+      if (prev.key === 'g' && Date.now() - prev.at < 900) {
+        if (e.key.toLowerCase() === 'h') setView({ kind: 'home' });
+        if (e.key.toLowerCase() === 't') setView({ kind: 'today' });
+        if (e.key.toLowerCase() === 'a') setView({ kind: 'art' });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [overlay, projects]);
 
   const notify = useCallback((text: string, bad?: boolean) => setNotice({ text, bad }), []);
 
@@ -79,6 +123,11 @@ export function App() {
 
   const current = view.kind === 'project' ? projects?.find((p) => p.path === view.path) : undefined;
 
+  const commands = useMemo(
+    () => buildCommands(projects ?? [], setView, { addProject: () => void addProject(), addLibrary: () => void addLibrary(), help: () => setOverlay('help') }),
+    [projects],
+  );
+
   return (
     <div className="app">
       <Sidebar
@@ -89,10 +138,19 @@ export function App() {
         onAddProject={addProject}
         onAddLibrary={addLibrary}
         onRemoveLibrary={removeLibrary}
+        onPalette={() => setOverlay('palette')}
       />
       <main className="main">
-        {view.kind === 'home' && <Home projects={projects} onOpen={(path) => setView({ kind: 'project', path })} onAdd={addProject} />}
-        {view.kind === 'project' && current && <ProjectPage summary={current} onRemove={() => removeProject(current)} onNotice={notify} />}
+        {view.kind === 'home' && <Home projects={projects} onOpen={(path, tab) => setView({ kind: 'project', path, tab: tab ?? 'Overview' })} onAdd={addProject} />}
+        {view.kind === 'project' && current && (
+          <ProjectPage
+            summary={current}
+            tab={view.tab}
+            onTab={(tab) => setView({ kind: 'project', path: current.path, tab })}
+            onRemove={() => removeProject(current)}
+            onNotice={notify}
+          />
+        )}
         {view.kind === 'today' && (
           <Placeholder title="Today" text="Tasks you pick for the day from any backlog will be listed here. This arrives in milestone 3." />
         )}
@@ -103,6 +161,8 @@ export function App() {
           />
         )}
       </main>
+      {overlay === 'palette' && <CommandPalette commands={commands} onClose={() => setOverlay(null)} />}
+      {overlay === 'help' && <ShortcutHelp onClose={() => setOverlay(null)} />}
       {notice && (
         <div className={`notice${notice.bad ? ' bad' : ''}`} role="status" onClick={() => setNotice(null)}>
           {notice.text}
@@ -111,3 +171,4 @@ export function App() {
     </div>
   );
 }
+

@@ -1,15 +1,57 @@
-import { useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { parseBacklog, splitTitle, type Task } from '@shared/backlog';
 import { Missing, type EditFn } from './ProjectPage';
+import { isTyping, Kbd } from '../ui';
+
+type Layout = 'board' | 'list';
 
 const DRAG_TYPE = 'application/x-studio-task';
 
 export function BacklogTab({ text, edit }: { text: string | null; edit: EditFn }) {
   const [dropAt, setDropAt] = useState<string | null>(null);
-  const [showDone, setShowDone] = useState(true);
+  const [showDone, setShowDone] = useState(() => localStorage.getItem('backlog.showDone') !== 'no');
+  const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem('backlog.layout') as Layout) || 'board');
+  const [query, setQuery] = useState('');
+  const [tag, setTag] = useState<string | null>(null);
+  const firstAdd = useRef<HTMLInputElement>(null);
+
+  const saveLayout = (l: Layout) => {
+    setLayout(l);
+    localStorage.setItem('backlog.layout', l);
+  };
+  const saveShowDone = (v: boolean) => {
+    setShowDone(v);
+    localStorage.setItem('backlog.showDone', v ? 'yes' : 'no');
+  };
+
+  // N adds a task, B switches board and list.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.overlay')) return;
+      if (e.key === 'n') {
+        e.preventDefault();
+        firstAdd.current?.focus();
+      } else if (e.key === 'b') {
+        setLayout((l) => {
+          const next = l === 'board' ? 'list' : 'board';
+          localStorage.setItem('backlog.layout', next);
+          return next;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   if (text === null) return <Missing file=".studio/BACKLOG.md" />;
   const backlog = parseBacklog(text);
   const groupNames = backlog.groups.map((g) => g.name);
+  const allTags = [...new Set(backlog.groups.flatMap((g) => g.tasks.flatMap((t) => t.tags)))].sort();
+  const q = query.trim().toLowerCase();
+  const visible = (t: Task) =>
+    (showDone || !t.done) &&
+    (!tag || t.tags.includes(tag)) &&
+    (!q || `${t.id} ${t.title} ${t.notes} ${t.tags.join(' ')}`.toLowerCase().includes(q));
 
   const drop = (e: DragEvent, group: string, beforeId?: string) => {
     const id = e.dataTransfer.getData(DRAG_TYPE);
@@ -28,43 +70,70 @@ export function BacklogTab({ text, edit }: { text: string | null; edit: EditFn }
   };
 
   return (
-    <div className="backlog">
-      <div className="row">
-        <label className="muted small check">
-          <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show ticked tasks
-        </label>
-        <span className="muted small">Drag a task to move it. Tags go in the title, like #bug.</span>
-      </div>
-      {backlog.groups.map((g) => {
-        const tasks = showDone ? g.tasks : g.tasks.filter((t) => !t.done);
-        const open = g.tasks.filter((t) => !t.done).length;
-        return (
-          <section
-            key={g.name}
-            className={`group${dropAt === `group:${g.name}` ? ' drop' : ''}`}
-            onDragOver={(e) => over(e, `group:${g.name}`)}
-            onDragLeave={() => setDropAt(null)}
-            onDrop={(e) => drop(e, g.name)}
-          >
-            <h2 className="label-head">
-              {g.name} <span className="count">{open}</span>
-            </h2>
-            {tasks.map((t) => (
-              <TaskRow
-                key={t.id}
-                task={t}
-                groups={groupNames}
-                edit={edit}
-                dropHere={dropAt === `task:${t.id}`}
-                onDragOver={(e) => over(e, `task:${t.id}`)}
-                onDrop={(e) => drop(e, g.name, t.id)}
-              />
+    <div className={`backlog ${layout}`}>
+      <div className="toolbar">
+        <div className="segmented" aria-label="Layout">
+          <button className={layout === 'board' ? 'on' : ''} onClick={() => saveLayout('board')} title="B">
+            ▥ Board
+          </button>
+          <button className={layout === 'list' ? 'on' : ''} onClick={() => saveLayout('list')} title="B">
+            ☰ List
+          </button>
+        </div>
+        <input className="filter-input" placeholder="Filter tasks…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {allTags.length > 0 && (
+          <div className="tag-filter">
+            {allTags.map((t) => (
+              <button key={t} className={`chip tag${tag === t ? ' on' : ''}${t === 'review' ? ' review' : ''}`} onClick={() => setTag(tag === t ? null : t)}>
+                #{t}
+              </button>
             ))}
-            {tasks.length === 0 && <p className="muted small empty-group">No tasks.</p>}
-            <AddTask group={g.name} edit={edit} />
-          </section>
-        );
-      })}
+          </div>
+        )}
+        <div className="spacer" />
+        <label className="muted small check">
+          <input type="checkbox" checked={showDone} onChange={(e) => saveShowDone(e.target.checked)} /> Show ticked
+        </label>
+      </div>
+      <div className="groups">
+        {backlog.groups.map((g, gi) => {
+          const tasks = g.tasks.filter(visible);
+          const open = g.tasks.filter((t) => !t.done).length;
+          return (
+            <section
+              key={g.name}
+              className={`group group-${g.name.toLowerCase()}${dropAt === `group:${g.name}` ? ' drop' : ''}`}
+              onDragOver={(e) => over(e, `group:${g.name}`)}
+              onDragLeave={() => setDropAt(null)}
+              onDrop={(e) => drop(e, g.name)}
+            >
+              <h2 className="label-head group-head">
+                <span className="group-dot" />
+                {g.name} <span className="count">{open}</span>
+              </h2>
+              <div className="group-tasks">
+                {tasks.map((t) => (
+                  <TaskRow
+                    key={t.id}
+                    task={t}
+                    groups={groupNames}
+                    edit={edit}
+                    dropHere={dropAt === `task:${t.id}`}
+                    onDragOver={(e) => over(e, `task:${t.id}`)}
+                    onDrop={(e) => drop(e, g.name, t.id)}
+                  />
+                ))}
+                {tasks.length === 0 && <p className="muted small empty-group">{g.tasks.length ? 'Nothing matches.' : 'Drop tasks here.'}</p>}
+              </div>
+              <AddTask group={g.name} edit={edit} inputRef={gi === 0 ? firstAdd : undefined} />
+            </section>
+          );
+        })}
+      </div>
+      <p className="muted small footer-hint">
+        Drag tasks between groups. Tags go in the title, like #bug. <Kbd>N</Kbd> new task · <Kbd>B</Kbd> board or list · double-click a title
+        to edit.
+      </p>
     </div>
   );
 }
@@ -112,15 +181,22 @@ function TaskRow({ task, groups, edit, dropHere, onDragOver, onDrop }: RowProps)
                 {t === 'review' ? 'Ready for review' : `#${t}`}
               </span>
             ))}
-            <div className="spacer" />
-            {task.notes && (
-              <button className="link small" onClick={() => setOpen(!open)}>
-                {open ? 'Hide notes' : 'Notes'}
-              </button>
+            {task.notes && !open && (
+              <span className="note-flag" title="Has notes">
+                ≡
+              </span>
             )}
-            <button className="link small" onClick={() => setEditing(true)}>
-              Edit
-            </button>
+            <div className="spacer" />
+            <span className="task-actions">
+              {task.notes && (
+                <button className="link small" onClick={() => setOpen(!open)}>
+                  {open ? 'Hide notes' : 'Notes'}
+                </button>
+              )}
+              <button className="link small" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            </span>
           </div>
           {open && task.notes && <pre className="task-notes">{task.notes}</pre>}
         </>
@@ -170,7 +246,7 @@ function TaskEditor({ task, groups, edit, onClose }: { task: Task; groups: strin
   );
 }
 
-function AddTask({ group, edit }: { group: string; edit: EditFn }) {
+function AddTask({ group, edit, inputRef }: { group: string; edit: EditFn; inputRef?: React.Ref<HTMLInputElement> }) {
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const add = async () => {
@@ -182,11 +258,15 @@ function AddTask({ group, edit }: { group: string; edit: EditFn }) {
   return (
     <div className="add-task">
       <input
-        placeholder={`Add a task to ${group}`}
+        ref={inputRef}
+        placeholder={`+ Add a task to ${group}`}
         value={title}
         disabled={busy}
         onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && void add()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void add();
+          if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
+        }}
       />
     </div>
   );

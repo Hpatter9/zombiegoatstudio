@@ -3,7 +3,7 @@
 
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { lastLogDate, nextTask, openArtCount, readProjectJson, slugify, statusNowLine } from '../shared/summary';
+import { blockedLine, lastLogDate, nextTask, openArtCount, readProjectJson, recentLog, slugify, statusNowLine, taskCounts } from '../shared/summary';
 import type { ProjectJson, ProjectSummary } from '../shared/types';
 import { createExclusive, exists } from './fsAtomic';
 
@@ -106,7 +106,10 @@ export async function readSummary(root: string): Promise<ProjectSummary> {
     problems: [],
     nowLine: null,
     nextTask: null,
+    blocked: null,
+    tasks: { open: 0, done: 0, review: 0, now: 0 },
     lastLogDate: null,
+    recentLog: [],
     openArt: 0,
     runningSession: false,
   };
@@ -133,11 +136,20 @@ export async function readSummary(root: string): Promise<ProjectSummary> {
   summary.project = readProjectJson(raw, nameFromFolder(root));
 
   const status = await readText(path.join(studio, 'STATUS.md'));
-  if (status !== null) summary.nowLine = statusNowLine(status);
+  if (status !== null) {
+    summary.nowLine = statusNowLine(status);
+    summary.blocked = blockedLine(status);
+  }
   const backlog = await readText(path.join(studio, 'BACKLOG.md'));
-  if (backlog !== null) summary.nextTask = nextTask(backlog);
+  if (backlog !== null) {
+    summary.nextTask = nextTask(backlog);
+    summary.tasks = taskCounts(backlog);
+  }
   const log = await readText(path.join(studio, 'LOG.md'));
-  if (log !== null) summary.lastLogDate = lastLogDate(log);
+  if (log !== null) {
+    summary.lastLogDate = lastLogDate(log);
+    summary.recentLog = recentLog(log);
+  }
   const requests = await readText(path.join(studio, 'art', 'requests.json'));
   if (requests !== null) {
     try {

@@ -90,3 +90,78 @@ export function slugify(s: string): string {
       .replace(/-+/g, '-') || 'project'
   );
 }
+
+export interface TaskCounts {
+  open: number;
+  done: number;
+  /** Open tasks tagged #review: waiting on Hunter. */
+  review: number;
+  /** Open tasks under Now. */
+  now: number;
+}
+
+/** Counts every task in BACKLOG.md. */
+export function taskCounts(text: string): TaskCounts {
+  const counts: TaskCounts = { open: 0, done: 0, review: 0, now: 0 };
+  let group = '';
+  for (const line of splitLines(text)) {
+    const h = /^##\s+(.*?)\s*$/.exec(bare(line));
+    if (h && !bare(line).startsWith('###')) {
+      group = h[1].trim().toLowerCase();
+      continue;
+    }
+    const t = parseTaskLine(line);
+    if (!t) continue;
+    if (t.done) counts.done++;
+    else {
+      counts.open++;
+      if (t.tags.includes('review')) counts.review++;
+      if (group === 'now') counts.now++;
+    }
+  }
+  return counts;
+}
+
+/** The first line under `## Blocked` in STATUS.md, or null when nothing is blocked. */
+export function blockedLine(text: string): string | null {
+  for (const line of section(splitLines(text), 'Blocked')) {
+    const t = bare(line).trim();
+    if (!t || t.startsWith('<!--')) continue;
+    const clean = t.replace(/^([-*+]|\d+[.)])\s+/, '').replace(/^\[[ xX]\]\s+/, '');
+    // "None", "Nothing" and similar mean nothing is blocked.
+    if (/^(none|nothing|n\/a|-)\.?$/i.test(clean)) return null;
+    return clean;
+  }
+  return null;
+}
+
+/** The newest dated log entries' dates and titles. */
+export function recentLog(text: string, max = 5): { date: string; title: string }[] {
+  const out: { date: string; title: string }[] = [];
+  for (const line of splitLines(text)) {
+    const m = /^##\s+(\d{4}-\d{2}-\d{2})\s*(?:[—–-]+\s*)?(.*?)\s*$/.exec(bare(line));
+    if (m) out.push({ date: m[1], title: m[2] });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+export type Health = 'blocked' | 'active' | 'quiet' | 'stale';
+
+/** Whole days from one YYYY-MM-DD date to another. */
+export function daysBetween(from: string, to: string): number {
+  const a = Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10));
+  const b = Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10));
+  return Math.round((b - a) / 86_400_000);
+}
+
+/**
+ * A project's health at a glance: blocked if STATUS.md lists a blocker, else by the age of the newest log entry
+ * (active within 3 days, quiet within 14, stale after that or with no log at all).
+ */
+export function healthOf(s: { blocked: string | null; lastLogDate: string | null }, today: string): Health {
+  if (s.blocked) return 'blocked';
+  if (!s.lastLogDate) return 'stale';
+  const d = daysBetween(s.lastLogDate, today);
+  return d <= 3 ? 'active' : d <= 14 ? 'quiet' : 'stale';
+}

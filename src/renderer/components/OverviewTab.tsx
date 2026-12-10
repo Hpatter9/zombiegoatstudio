@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { parseLog } from '@shared/log';
 import { parseStatus } from '@shared/status';
+import { blockedLine } from '@shared/summary';
 import type { ProjectFiles } from '@shared/types';
 import { Md } from './Md';
 import { Missing, type EditFn } from './ProjectPage';
@@ -53,7 +54,7 @@ function StatusSection({ name, body, edit }: { name: string; body: string; edit:
     if (ok) setDraft(null);
   };
   return (
-    <div className={`status-section${name.toLowerCase() === 'blocked' && body.trim() ? ' blocked' : ''}`}>
+    <div className={`status-section${name.toLowerCase() === 'blocked' && blockedLine(`## Blocked\n${body}`) ? ' blocked' : ''}`}>
       <div className="section-head">
         <h2 className="label-head">{name}</h2>
         {draft === null && (

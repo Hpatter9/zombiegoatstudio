@@ -23,6 +23,8 @@ npm run build      # into out/; npm start runs the built app
 2. **Project files**: done. Overview (status sections editable in place, latest log), Backlog (add, edit, tick, drag
    between groups), Log (all entries, add a manual one), Brief (CLAUDE.md). Files are watched and the app reloads
    when they change on disk.
+   - UI pass: project health, a home dashboard with totals and recent activity, a board view for the backlog, a Ctrl+K
+     command menu and keyboard shortcuts (press `?` in the app).
 3. Today view.
 4. Claude Code launcher.
 5. Art pipeline.

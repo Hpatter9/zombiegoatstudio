@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lastLogDate, nextTask, openArtCount, parseTaskLine, readProjectJson, slugify, statusNowLine } from '../src/shared/summary';
+import { blockedLine, daysBetween, healthOf, lastLogDate, nextTask, recentLog, taskCounts, openArtCount, parseTaskLine, readProjectJson, slugify, statusNowLine } from '../src/shared/summary';
 
 describe('statusNowLine', () => {
   it('gives the first line under Now without its marker', () => {
@@ -61,5 +61,40 @@ describe('slugify', () => {
   it('makes a plain id', () => {
     expect(slugify('Legends of the fall')).toBe('legends-of-the-fall');
     expect(slugify('!!!')).toBe('project');
+  });
+});
+
+describe('taskCounts', () => {
+  it('counts open, done, review and Now tasks', () => {
+    const b = '## Now\n- [ ] T-001 A #review\n- [x] T-002 B\n## Next\n- [ ] T-003 C\n  - [ ] T-009 note, not a task\n';
+    expect(taskCounts(b)).toEqual({ open: 2, done: 1, review: 1, now: 1 });
+  });
+});
+
+describe('blockedLine', () => {
+  it('is the first line under Blocked, ignoring "None"', () => {
+    expect(blockedLine('## Now\nx\n## Blocked\n\n- Waiting on art\n')).toBe('Waiting on art');
+    expect(blockedLine('## Blocked\n- None\n')).toBeNull();
+    expect(blockedLine('## Blocked\n')).toBeNull();
+  });
+});
+
+describe('recentLog', () => {
+  it('gives the newest dated entries', () => {
+    expect(recentLog('# Log\n## 2026-12-01 — A\n## Notes\n## 2026-11-30 - B\n', 5)).toEqual([
+      { date: '2026-12-01', title: 'A' },
+      { date: '2026-11-30', title: 'B' },
+    ]);
+  });
+});
+
+describe('healthOf', () => {
+  it('is blocked first, then by the age of the last log', () => {
+    expect(daysBetween('2026-11-30', '2026-12-10')).toBe(10);
+    expect(healthOf({ blocked: 'x', lastLogDate: '2026-12-10' }, '2026-12-10')).toBe('blocked');
+    expect(healthOf({ blocked: null, lastLogDate: '2026-12-08' }, '2026-12-10')).toBe('active');
+    expect(healthOf({ blocked: null, lastLogDate: '2026-12-01' }, '2026-12-10')).toBe('quiet');
+    expect(healthOf({ blocked: null, lastLogDate: '2026-11-01' }, '2026-12-10')).toBe('stale');
+    expect(healthOf({ blocked: null, lastLogDate: null }, '2026-12-10')).toBe('stale');
   });
 });

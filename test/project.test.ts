@@ -125,6 +125,9 @@ describe('readSummary', () => {
       nowLine: 'Registered with Zombie Goat Studio. Write where things stand here.',
       nextTask: { id: 'T-003', title: 'Duel waves' },
       lastLogDate: '2026-11-14',
+      recentLog: [{ date: '2026-11-14', title: 'Registered with Zombie Goat Studio' }],
+      blocked: null,
+      tasks: { open: 1, done: 0, review: 0, now: 1 },
       openArt: 1,
       runningSession: false,
     });

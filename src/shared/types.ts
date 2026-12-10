@@ -83,7 +83,12 @@ export interface ProjectSummary {
   problems: string[];
   nowLine: string | null;
   nextTask: { id: string; title: string } | null;
+  /** The first line under Blocked in STATUS.md, or null. */
+  blocked: string | null;
+  tasks: { open: number; done: number; review: number; now: number };
   lastLogDate: string | null;
+  /** The newest few log entries. */
+  recentLog: { date: string; title: string }[];
   openArt: number;
   runningSession: boolean;
 }

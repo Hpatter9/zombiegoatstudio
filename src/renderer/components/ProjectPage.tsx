@@ -4,21 +4,20 @@ import { OverviewTab } from './OverviewTab';
 import { BacklogTab } from './BacklogTab';
 import { LogTab } from './LogTab';
 import { BriefTab } from './BriefTab';
-
-const TABS = ['Overview', 'Backlog', 'Art', 'Log', 'Brief'] as const;
-type Tab = (typeof TABS)[number];
+import { ago, health, HealthPill, Progress, TABS, type Tab } from '../ui';
 
 /** Applies an edit and reports whether it worked. Problems are shown as a notice. */
 export type EditFn = (edit: ProjectEdit) => Promise<boolean>;
 
 interface Props {
   summary: ProjectSummary;
+  tab: Tab;
+  onTab(tab: Tab): void;
   onRemove(): void;
   onNotice(text: string, bad?: boolean): void;
 }
 
-export function ProjectPage({ summary, onRemove, onNotice }: Props) {
-  const [tab, setTab] = useState<Tab>('Overview');
+export function ProjectPage({ summary, tab, onTab: setTab, onRemove, onNotice }: Props) {
   const [files, setFiles] = useState<ProjectFiles | null>(null);
   const root = summary.path;
 
@@ -49,25 +48,78 @@ export function ProjectPage({ summary, onRemove, onNotice }: Props) {
   );
 
   const p = summary.project;
+  const color = p?.color ?? 'var(--muted)';
+  const t = summary.tasks;
   return (
-    <div className="page">
-      <header className="page-head">
-        <span className="dot big" style={{ background: p?.color ?? 'var(--muted)' }} />
-        <h1>{p?.name ?? summary.path}</h1>
-        <div className="spacer" />
-        <button onClick={() => void window.studio.openFolder(summary.path)} disabled={!summary.found}>
-          Open folder
-        </button>
-        <button className="danger" onClick={onRemove}>
-          Remove from Studio
-        </button>
-      </header>
-      <div className="path muted">{summary.path}</div>
+    <div className="page project" style={{ ['--accent' as string]: color }}>
+      <div className="project-hero">
+        <header className="page-head">
+          <span className="avatar big" style={{ background: color }}>
+            {(p?.name ?? '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
+          </span>
+          <div className="hero-title">
+            <h1>{p?.name ?? summary.path}</h1>
+            <div className="path muted" title={summary.path}>
+              {p?.type ?? 'project'} · {summary.path}
+            </div>
+          </div>
+          {summary.found && <HealthPill h={health(summary)} />}
+          <div className="spacer" />
+          {p?.links.map((l) => (
+            <a key={l.url} className="button-link" href={l.url} target="_blank" rel="noreferrer">
+              {l.label} ↗
+            </a>
+          ))}
+          <button onClick={() => void window.studio.openFolder(summary.path)} disabled={!summary.found}>
+            Open folder
+          </button>
+          <button className="danger" onClick={onRemove} title="Forget this project. Its files are not touched.">
+            Remove
+          </button>
+        </header>
+        {summary.found && (
+          <div className="hero-stats">
+            <div className="hero-stat wide">
+              <span className="label-mini">Progress</span>
+              <Progress done={t.done} total={t.open + t.done} color={color} />
+            </div>
+            <button className="hero-stat" onClick={() => setTab('Backlog')}>
+              <span className="label-mini">Open</span>
+              <span className="hero-num">{t.open}</span>
+            </button>
+            <button className="hero-stat" onClick={() => setTab('Backlog')}>
+              <span className="label-mini">In Now</span>
+              <span className="hero-num">{t.now}</span>
+            </button>
+            <button className={`hero-stat${t.review ? ' live' : ''}`} onClick={() => setTab('Backlog')}>
+              <span className="label-mini">To review</span>
+              <span className="hero-num">{t.review}</span>
+            </button>
+            <button className="hero-stat" onClick={() => setTab('Log')}>
+              <span className="label-mini">Last log</span>
+              <span className="hero-num small-num">{ago(summary.lastLogDate)}</span>
+            </button>
+            <button className="hero-stat" onClick={() => setTab('Art')}>
+              <span className="label-mini">Open art</span>
+              <span className="hero-num">{summary.openArt}</span>
+            </button>
+          </div>
+        )}
+      </div>
       {summary.problems.length > 0 && <div className="card-problem page-problem">{summary.problems.join(' ')}</div>}
       <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={`tab${tab === t ? ' active' : ''}`} onClick={() => setTab(t)}>
-            {t}
+        {TABS.map((name, i) => (
+          <button
+            key={name}
+            role="tab"
+            aria-selected={tab === name}
+            className={`tab${tab === name ? ' active' : ''}`}
+            onClick={() => setTab(name)}
+            title={`Ctrl+${i + 1}`}
+          >
+            {name}
+            {name === 'Backlog' && t.open > 0 && <span className="tab-count">{t.open}</span>}
+            {name === 'Art' && summary.openArt > 0 && <span className="tab-count">{summary.openArt}</span>}
           </button>
         ))}
       </div>

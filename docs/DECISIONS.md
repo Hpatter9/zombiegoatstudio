@@ -39,3 +39,16 @@ Answers to the spec's open questions (2026-11-14), and choices made while buildi
   newest entry.
 - **Tasks above the first heading** in BACKLOG.md show under Now but stay where they are in the file.
 - **File watching** uses chokidar on each project's `.studio/` folder and `CLAUDE.md`, batched for 150 ms.
+
+## UI pass (2026-12-10)
+
+Borrowed from studio and planning tools: Codecks (decks that show counts and blocked cards at a glance), HacknPlan
+(board view, percent complete), Linear (Ctrl+K command menu, shortcuts with a `?` list, project health).
+
+- **Health** is worked out from the files, never stored: Blocked if STATUS.md has a line under Blocked (other than
+  "None"), otherwise by the newest log entry: Active within 3 days, Quiet within 14, Stale after that.
+- **Home** shows totals (open tasks, ready for review, blocked, stale) that also filter the cards, sorts by "needs
+  attention" (blocked, then waiting on review, then stalest), and lists recent log entries across every project.
+- **Backlog** defaults to a board (Now / Next / Later columns) with a list view, a text filter and tag filters. The
+  layout choice is remembered in the renderer's local storage, which is app state, not project state.
+- **Shortcuts:** Ctrl+K, Alt+1…9 (projects), Ctrl+1…5 (tabs), G then H / T / A, N (new task), B (board or list), `?`.
