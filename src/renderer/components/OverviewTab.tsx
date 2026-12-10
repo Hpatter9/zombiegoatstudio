@@ -84,7 +84,7 @@ function StatusSection({ name, body, edit }: { name: string; body: string; edit:
               Save
             </button>
             <button onClick={() => setDraft(null)}>Cancel</button>
-            <span className="muted small">Ctrl+Enter saves. Saving also sets Last updated to today.</span>
+            <span className="muted small">Saving also sets Last updated to today.</span>
           </div>
         </div>
       )}

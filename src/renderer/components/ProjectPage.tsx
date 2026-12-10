@@ -126,14 +126,13 @@ export function ProjectPage({ summary, claude, tab, onTab: setTab, onRemove, onN
       </div>
       {summary.problems.length > 0 && <div className="card-problem page-problem">{summary.problems.join(' ')}</div>}
       <div className="tabs" role="tablist">
-        {TABS.map((name, i) => (
+        {TABS.map((name) => (
           <button
             key={name}
             role="tab"
             aria-selected={tab === name}
             className={`tab${tab === name ? ' active' : ''}`}
             onClick={() => setTab(name)}
-            title={`Ctrl+${i + 1}`}
           >
             {name}
             {name === 'Backlog' && t.open > 0 && <span className="tab-count">{t.open}</span>}

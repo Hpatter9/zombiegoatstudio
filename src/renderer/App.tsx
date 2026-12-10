@@ -15,7 +15,7 @@ export function App() {
   const [view, setView] = useState<View>({ kind: 'home' });
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
   const [claude, setClaude] = useState<Record<string, ProjectClaude>>({});
-  const [overlay, setOverlay] = useState<'palette' | 'help' | 'add' | null>(null);
+  const [overlay, setOverlay] = useState<'palette' | 'help' | 'add' | 'github' | null>(null);
 
   const refresh = useCallback(async () => {
     const [p, l] = await Promise.all([window.studio.listProjects(), window.studio.listLibraries()]);
@@ -170,6 +170,8 @@ export function App() {
         onAddLibrary={addLibrary}
         onRemoveLibrary={removeLibrary}
         onPalette={() => setOverlay('palette')}
+        onGitHub={() => setOverlay('github')}
+        onHelp={() => setOverlay('help')}
       />
       <main className="main">
         {view.kind === 'home' && <Home projects={projects} claude={claude} onOpen={(path, tab) => setView({ kind: 'project', path, tab: tab ?? 'Overview' })} onAdd={addProject} />}
@@ -195,7 +197,14 @@ export function App() {
       </main>
       {overlay === 'palette' && <CommandPalette commands={commands} onClose={() => setOverlay(null)} />}
       {overlay === 'help' && <ShortcutHelp onClose={() => setOverlay(null)} />}
-      {overlay === 'add' && <AddProject onClose={() => setOverlay(null)} onFolder={() => void addFolder()} onAdded={(r) => void registered(r)} />}
+      {(overlay === 'add' || overlay === 'github') && (
+        <AddProject
+          start={overlay === 'github' ? 'github' : 'choose'}
+          onClose={() => setOverlay(null)}
+          onFolder={() => void addFolder()}
+          onAdded={(r) => void registered(r)}
+        />
+      )}
       {notice && (
         <div className={`notice${notice.bad ? ' bad' : ''}`} role="status" onClick={() => setNotice(null)}>
           {notice.text}

@@ -80,9 +80,10 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
   return (
     <div className="overlay" onMouseDown={onClose}>
       <div className="palette" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Command menu">
+        <div className="palette-search">
         <input
           autoFocus
-          placeholder="Jump to a project, tab or action…"
+          placeholder="Search projects, tabs and actions…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -98,6 +99,10 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
             } else if (e.key === 'Escape') onClose();
           }}
         />
+          <button className="icon close" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
         <div className="palette-list" ref={listRef}>
           {results.length === 0 && <div className="muted palette-empty">Nothing matches.</div>}
           {results.map((c, i) => (
@@ -110,7 +115,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
           ))}
         </div>
         <div className="palette-foot muted small">
-          <Kbd>↑</Kbd> <Kbd>↓</Kbd> to move · <Kbd>Enter</Kbd> to open · <Kbd>Esc</Kbd> to close
+          Click a result to open it, or use <Kbd>↑</Kbd> <Kbd>↓</Kbd> and <Kbd>Enter</Kbd>
         </div>
       </div>
     </div>
@@ -139,7 +144,14 @@ export function ShortcutHelp({ onClose }: { onClose(): void }) {
   return (
     <div className="overlay" onMouseDown={onClose}>
       <div className="palette help" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Keyboard shortcuts">
-        <h2>Keyboard shortcuts</h2>
+        <div className="dialog-head bare">
+          <h2>Keyboard shortcuts</h2>
+          <div className="spacer" />
+          <button className="icon close" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+        <p className="muted small">Optional. Everything here also has a button or menu.</p>
         <dl className="shortcuts">
           {SHORTCUTS.map(([keys, what]) => (
             <div key={what}>

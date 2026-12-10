@@ -5,6 +5,7 @@ import type { GitHubRepoChoice, GitHubStatus, RegisterResult } from '@shared/typ
 import { ago } from '../ui';
 
 interface Props {
+  start?: 'choose' | 'github';
   onClose(): void;
   onFolder(): void;
   onAdded(r: RegisterResult): void;
@@ -12,8 +13,8 @@ interface Props {
 
 const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
 
-export function AddProject({ onClose, onFolder, onAdded }: Props) {
-  const [mode, setMode] = useState<'choose' | 'github'>('choose');
+export function AddProject({ start = 'choose', onClose, onFolder, onAdded }: Props) {
+  const [mode, setMode] = useState<'choose' | 'github'>(start);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);

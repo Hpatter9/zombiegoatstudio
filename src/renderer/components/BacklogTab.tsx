@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { parseBacklog, splitTitle, type Task } from '@shared/backlog';
 import { Missing, type EditFn } from './ProjectPage';
-import { isTyping, Kbd } from '../ui';
+import { isTyping } from '../ui';
 
 type Layout = 'board' | 'list';
 
@@ -72,11 +72,14 @@ export function BacklogTab({ text, edit }: { text: string | null; edit: EditFn }
   return (
     <div className={`backlog ${layout}`}>
       <div className="toolbar">
+        <button className="primary" onClick={() => firstAdd.current?.focus()}>
+          + New task
+        </button>
         <div className="segmented" aria-label="Layout">
-          <button className={layout === 'board' ? 'on' : ''} onClick={() => saveLayout('board')} title="B">
+          <button className={layout === 'board' ? 'on' : ''} onClick={() => saveLayout('board')}>
             ▥ Board
           </button>
-          <button className={layout === 'list' ? 'on' : ''} onClick={() => saveLayout('list')} title="B">
+          <button className={layout === 'list' ? 'on' : ''} onClick={() => saveLayout('list')}>
             ☰ List
           </button>
         </div>
@@ -131,8 +134,7 @@ export function BacklogTab({ text, edit }: { text: string | null; edit: EditFn }
         })}
       </div>
       <p className="muted small footer-hint">
-        Drag tasks between groups. Tags go in the title, like #bug. <Kbd>N</Kbd> new task · <Kbd>B</Kbd> board or list · double-click a title
-        to edit.
+        Move a task with its Move menu, or drag it to another group. Tags go in the title, like #bug.
       </p>
     </div>
   );
@@ -196,6 +198,21 @@ function TaskRow({ task, groups, edit, dropHere, onDragOver, onDrop }: RowProps)
               <button className="link small" onClick={() => setEditing(true)}>
                 Edit
               </button>
+              <select
+                className="move-select"
+                value=""
+                title="Move to another group"
+                onChange={(e) => e.target.value && void edit({ kind: 'moveTask', id: task.id, group: e.target.value })}
+              >
+                <option value="">Move…</option>
+                {groups
+                  .filter((g) => g.toLowerCase() !== task.group.toLowerCase())
+                  .map((g) => (
+                    <option key={g} value={g}>
+                      To {g}
+                    </option>
+                  ))}
+              </select>
             </span>
           </div>
           {open && task.notes && <pre className="task-notes">{task.notes}</pre>}
@@ -268,6 +285,16 @@ function AddTask({ group, edit, inputRef }: { group: string; edit: EditFn; input
           if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
         }}
       />
+      {title.trim() && (
+        <div className="row add-task-buttons">
+          <button className="primary small-btn" disabled={busy || !splitTitle(title).title} onClick={() => void add()}>
+            Add task
+          </button>
+          <button className="small-btn" onClick={() => setTitle('')}>
+            Cancel
+          </button>
+        </div>
+      )}
     </div>
   );
 }

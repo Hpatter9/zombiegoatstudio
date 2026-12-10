@@ -1,5 +1,5 @@
 import type { AssetLibrary, ProjectSummary } from '@shared/types';
-import { health, HEALTH_LABEL, Kbd, type View } from '../ui';
+import { health, HEALTH_LABEL, type View } from '../ui';
 
 interface Props {
   projects: ProjectSummary[];
@@ -10,9 +10,11 @@ interface Props {
   onAddLibrary(): void;
   onRemoveLibrary(l: AssetLibrary): void;
   onPalette(): void;
+  onGitHub(): void;
+  onHelp(): void;
 }
 
-export function Sidebar({ projects, libraries, view, onView, onAddProject, onAddLibrary, onRemoveLibrary, onPalette }: Props) {
+export function Sidebar({ projects, libraries, view, onView, onAddProject, onAddLibrary, onRemoveLibrary, onPalette, onGitHub, onHelp }: Props) {
   const is = (k: View['kind'], path?: string) => view.kind === k && (path === undefined || (view.kind === 'project' && view.path === path));
   return (
     <nav className="sidebar">
@@ -23,10 +25,8 @@ export function Sidebar({ projects, libraries, view, onView, onAddProject, onAdd
         </span>
       </div>
       <button className="search" onClick={onPalette}>
-        <span>Jump to…</span>
-        <span className="spacer" />
-        <Kbd>Ctrl</Kbd>
-        <Kbd>K</Kbd>
+        <span>⌕</span>
+        <span>Search projects and tabs…</span>
       </button>
       <div className="nav-group">
         <button className={`nav-item${is('home') ? ' active' : ''}`} onClick={() => onView({ kind: 'home' })}>
@@ -42,14 +42,14 @@ export function Sidebar({ projects, libraries, view, onView, onAddProject, onAdd
 
       <div className="nav-heading">Projects</div>
       <div className="nav-group">
-        {projects.map((p, i) => {
+        {projects.map((p) => {
           const h = health(p);
           return (
             <button
               key={p.path}
               className={`nav-item project${is('project', p.path) ? ' active' : ''}`}
               onClick={() => onView({ kind: 'project', path: p.path, tab: view.kind === 'project' ? view.tab : 'Overview' })}
-              title={`${p.path}\n${HEALTH_LABEL[h]}${i < 9 ? ` · Alt+${i + 1}` : ''}`}
+              title={`${p.path}\n${HEALTH_LABEL[h]}`}
             >
               <span className="dot" style={{ background: p.project?.color ?? 'var(--muted)' }} />
               <span className="label">{p.project?.name ?? p.path}</span>
@@ -84,6 +84,15 @@ export function Sidebar({ projects, libraries, view, onView, onAddProject, onAdd
         ))}
         <button className="nav-add" onClick={onAddLibrary}>
           + Add library
+        </button>
+      </div>
+
+      <div className="nav-foot">
+        <button className="nav-item" onClick={onGitHub}>
+          <span className="nav-icon">⎇</span> GitHub account
+        </button>
+        <button className="nav-item" onClick={onHelp}>
+          <span className="nav-icon">⌨</span> Keyboard shortcuts
         </button>
       </div>
     </nav>

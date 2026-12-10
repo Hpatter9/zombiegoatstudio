@@ -85,3 +85,10 @@ Two sources, shown side by side on a project's Claude tab so they can be compare
   40 seconds per repo; commit details are cached by sha. Folder projects use their GitHub remote.
 - Home has a "Claude right now" panel (anything from the last day, working first) and cards show "Claude working".
 - The Claude tab sits after Backlog, so the tab shortcuts are now Ctrl+1…6.
+
+## Every action has a button
+
+Keyboard shortcuts are optional extras. Anything a shortcut does can also be done with the mouse: the sidebar has
+Search, GitHub account and Keyboard shortcuts; the Backlog has + New task, an Add task button, and a Move menu on each
+task as well as drag and drop; dialogs and the search menu have a close button. Shortcut hints are kept out of the
+main screens and live in the Keyboard shortcuts list.

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Health } from '@shared/summary';
 import type { ProjectSummary } from '@shared/types';
 import type { ProjectClaude } from '@shared/claude';
-import { ago, agoTime, ClaudeBadge, health, HealthPill, Kbd, Progress, type Tab } from '../ui';
+import { ago, agoTime, ClaudeBadge, health, HealthPill, Progress, type Tab } from '../ui';
 import { working } from './ProjectPage';
 
 interface Props {
@@ -91,9 +91,6 @@ export function Home({ projects, claude, onOpen, onAdd }: Props) {
           <h1>{greeting()}, Hunter</h1>
         </div>
         <div className="spacer" />
-        <span className="muted small hint">
-          <Kbd>Ctrl</Kbd> <Kbd>K</Kbd> to jump anywhere
-        </span>
         <button className="primary" onClick={onAdd}>
           + Add project
         </button>
