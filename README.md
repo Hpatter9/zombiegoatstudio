@@ -14,6 +14,7 @@ npm run dev        # the app with hot reload
 npm test           # the file layer's tests (Vitest)
 npm run typecheck
 npm run build      # into out/; npm start runs the built app
+npm run dist:win   # Windows zip into release/ (unzip, run Zombie Goat Studio.exe)
 ```
 
 ## Progress
