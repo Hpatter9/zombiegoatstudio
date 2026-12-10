@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import type { Health } from '@shared/summary';
 import type { ProjectSummary } from '@shared/types';
-import { ago, health, HealthPill, Kbd, Progress, type Tab } from '../ui';
+import type { ProjectClaude } from '@shared/claude';
+import { ago, agoTime, ClaudeBadge, health, HealthPill, Kbd, Progress, type Tab } from '../ui';
+import { working } from './ProjectPage';
 
 interface Props {
   projects: ProjectSummary[] | null;
+  claude: Record<string, ProjectClaude>;
   onOpen(path: string, tab?: Tab): void;
   onAdd(): void;
 }
@@ -20,7 +23,7 @@ function greeting(): string {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-export function Home({ projects, onOpen, onAdd }: Props) {
+export function Home({ projects, claude, onOpen, onAdd }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('home.sort') as Sort) || 'attention');
 
@@ -59,6 +62,19 @@ export function Home({ projects, onOpen, onAdd }: Props) {
         .slice(0, 12),
     [projects],
   );
+
+  // Everything Claude has touched in the last day, across projects and both sources, newest first.
+  const claudeNow = useMemo(() => {
+    const rows: { p: ProjectSummary; where: 'PC' | 'Cloud'; state: 'working' | 'waiting' | 'idle'; title: string; detail: string | null; at: string }[] = [];
+    for (const p of projects ?? []) {
+      const c = claude[p.path];
+      if (!c) continue;
+      for (const s of c.local) if (s.state !== 'idle') rows.push({ p, where: 'PC', state: s.state, title: s.title, detail: s.lastAction, at: s.lastAt });
+      for (const b of c.cloud)
+        if (b.state !== 'idle') rows.push({ p, where: 'Cloud', state: b.state, title: b.branch.replace(/^claude\//, ''), detail: b.message, at: b.date });
+    }
+    return rows.sort((a, b) => (a.state === 'working' ? 0 : 1) - (b.state === 'working' ? 0 : 1) || b.at.localeCompare(a.at)).slice(0, 8);
+  }, [projects, claude]);
 
   if (projects === null) return <div className="page" />;
 
@@ -149,14 +165,38 @@ export function Home({ projects, onOpen, onAdd }: Props) {
               ) : (
                 <div className="cards">
                   {shown.map((p) => (
-                    <Card key={p.path} p={p} onOpen={(tab) => onOpen(p.path, tab)} />
+                    <Card key={p.path} p={p} claudeWorking={working(claude[p.path])} onOpen={(tab) => onOpen(p.path, tab)} />
                   ))}
                 </div>
               )}
             </section>
 
             <aside className="activity">
-              <h2 className="label-head">Recent activity</h2>
+              <h2 className="label-head">Claude right now</h2>
+              {claudeNow.length === 0 ? (
+                <p className="muted small claude-quiet">No Claude sessions in the last day, on this PC or in the cloud.</p>
+              ) : (
+                <ol className="claude-now">
+                  {claudeNow.map((r, i) => (
+                    <li key={i}>
+                      <button className="claude-now-item" onClick={() => onOpen(r.p.path, 'Claude')}>
+                        <span className="claude-now-top">
+                          <ClaudeBadge state={r.state} label={r.state === 'waiting' ? (r.where === 'PC' ? 'Waiting' : 'Pushed') : undefined} />
+                          <span className="chip">{r.where}</span>
+                          <span className="spacer" />
+                          <span className="muted small">{agoTime(r.at)}</span>
+                        </span>
+                        <span className="timeline-title">{r.title}</span>
+                        <span className="muted small ellipsis">
+                          <span className="dot inline" style={{ background: r.p.project?.color }} /> {r.p.project?.name}
+                          {r.detail ? ` · ${r.detail}` : ''}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <h2 className="label-head activity-second">Recent activity</h2>
               {activity.length === 0 ? (
                 <p className="muted small">Log entries from every project show up here.</p>
               ) : (
@@ -208,7 +248,7 @@ function Stat(props: { label: string; value: number; sub?: string; tone?: 'bad' 
   );
 }
 
-function Card({ p, onOpen }: { p: ProjectSummary; onOpen(tab?: Tab): void }) {
+function Card({ p, claudeWorking, onOpen }: { p: ProjectSummary; claudeWorking: number; onOpen(tab?: Tab): void }) {
   const color = p.project?.color ?? 'var(--muted)';
   const h = health(p);
   const total = p.tasks.open + p.tasks.done;
@@ -279,7 +319,17 @@ function Card({ p, onOpen }: { p: ProjectSummary; onOpen(tab?: Tab): void }) {
             <span className="chip">{p.tasks.open} open</span>
             {p.tasks.review > 0 && <span className="chip live">{p.tasks.review} to review</span>}
             {p.openArt > 0 && <span className="chip art">🎨 {p.openArt} art</span>}
-            {p.runningSession && <span className="chip live">Claude Code running</span>}
+            {claudeWorking > 0 && (
+              <button
+                className="chip live claude-chip"
+                onClick={(e) => {
+                  stop(e);
+                  onOpen('Claude');
+                }}
+              >
+                ✦ Claude working{claudeWorking > 1 ? ` ×${claudeWorking}` : ''}
+              </button>
+            )}
           </div>
           {p.problems.length > 0 && <div className="card-problem">{p.problems.join(' ')}</div>}
         </>

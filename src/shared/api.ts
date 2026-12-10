@@ -1,6 +1,7 @@
 // The bridge between the renderer and the main process. The renderer has no file or process
 // access of its own; everything goes through these calls.
 
+import type { ProjectClaude } from './claude';
 import type { AssetLibrary, EditResult, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectFiles, ProjectSummary, RegisterResult } from './types';
 
 export interface StudioApi {
@@ -28,6 +29,10 @@ export interface StudioApi {
   githubListRepos(): Promise<GitHubRepoChoice[]>;
   /** Registers a GitHub repo (owner/name or a github.com link) as a project, on its default branch unless one is given. */
   addGithubProject(repo: string, branch?: string): Promise<RegisterResult>;
+  /** What Claude is doing in each project, on this PC and in the cloud, keyed by project path. */
+  claudeActivity(): Promise<Record<string, ProjectClaude>>;
+  /** Called when a local Claude Code session log changes. Returns a function that stops listening. */
+  onClaudeChanged(listener: () => void): () => void;
   /** Called with a project's path whenever its Studio files change on disk. Returns a function that stops listening. */
   onProjectChanged(listener: (projectPath: string) => void): () => void;
 }
@@ -35,6 +40,7 @@ export interface StudioApi {
 /** Events the main process sends to the renderer. */
 export const EVENTS = {
   projectChanged: 'projects:changed',
+  claudeChanged: 'claude:changed',
 } as const;
 
 export const CHANNELS = {
@@ -52,4 +58,5 @@ export const CHANNELS = {
   githubDisconnect: 'github:disconnect',
   githubListRepos: 'github:listRepos',
   addGithubProject: 'github:addProject',
-} as const satisfies Record<Exclude<keyof StudioApi, 'onProjectChanged'>, string>;
+  claudeActivity: 'claude:activity',
+} as const satisfies Record<Exclude<keyof StudioApi, 'onProjectChanged' | 'onClaudeChanged'>, string>;

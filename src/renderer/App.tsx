@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AssetLibrary, ProjectSummary, RegisterResult } from '@shared/types';
+import type { ProjectClaude } from '@shared/claude';
 import { AddProject } from './components/AddProject';
 import { Sidebar } from './components/Sidebar';
 import { buildCommands, CommandPalette, ShortcutHelp } from './components/CommandPalette';
@@ -13,6 +14,7 @@ export function App() {
   const [libraries, setLibraries] = useState<AssetLibrary[]>([]);
   const [view, setView] = useState<View>({ kind: 'home' });
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [claude, setClaude] = useState<Record<string, ProjectClaude>>({});
   const [overlay, setOverlay] = useState<'palette' | 'help' | 'add' | null>(null);
 
   const refresh = useCallback(async () => {
@@ -53,7 +55,7 @@ export function App() {
         }
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && /^[1-5]$/.test(e.key)) {
+      if ((e.ctrlKey || e.metaKey) && /^[1-6]$/.test(e.key)) {
         e.preventDefault();
         setView((v) => (v.kind === 'project' ? { ...v, tab: TABS[Number(e.key) - 1] } : v));
         return;
@@ -74,6 +76,26 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [overlay, projects]);
+
+  // What Claude is doing: read now, when a local session log or a project changes, and every 20 seconds.
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      window.studio
+        .claudeActivity()
+        .then((a) => alive && setClaude(a))
+        .catch(() => undefined);
+    void load();
+    const stopA = window.studio.onClaudeChanged(() => void load());
+    const stopB = window.studio.onProjectChanged(() => void load());
+    const t = setInterval(() => document.visibilityState === 'visible' && void load(), 20_000);
+    return () => {
+      alive = false;
+      stopA();
+      stopB();
+      clearInterval(t);
+    };
+  }, [projects?.length]);
 
   const notify = useCallback((text: string, bad?: boolean) => setNotice({ text, bad }), []);
 
@@ -150,10 +172,11 @@ export function App() {
         onPalette={() => setOverlay('palette')}
       />
       <main className="main">
-        {view.kind === 'home' && <Home projects={projects} onOpen={(path, tab) => setView({ kind: 'project', path, tab: tab ?? 'Overview' })} onAdd={addProject} />}
+        {view.kind === 'home' && <Home projects={projects} claude={claude} onOpen={(path, tab) => setView({ kind: 'project', path, tab: tab ?? 'Overview' })} onAdd={addProject} />}
         {view.kind === 'project' && current && (
           <ProjectPage
             summary={current}
+            claude={claude[current.path]}
             tab={view.tab}
             onTab={(tab) => setView({ kind: 'project', path: current.path, tab })}
             onRemove={() => removeProject(current)}

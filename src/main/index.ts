@@ -13,6 +13,8 @@ import { GitHubSource, githubKey, LocalSource, type ProjectSource } from './sour
 import { samePath, SettingsStore } from './settings';
 import { TEMPLATES } from './templates';
 import { ProjectWatcher } from './watcher';
+import { claudeActivity, claudeHome, clearCloudCache } from './claudeActivity';
+import chokidar from 'chokidar';
 
 app.setName('Zombie Goat Studio');
 // Lets a test run point the app at its own settings folder.
@@ -162,6 +164,22 @@ async function isDir(p: string): Promise<boolean> {
   }
 }
 
+/** Tells the window when a local Claude Code session log changes, at most about once a second. */
+function watchClaudeLogs(): void {
+  let timer: NodeJS.Timeout | undefined;
+  const w = chokidar.watch(path.join(claudeHome(), 'projects'), {
+    ignoreInitial: true,
+    depth: 1,
+    ignored: (f: string, st?: { isFile(): boolean }) => !!st?.isFile() && !f.endsWith('.jsonl'),
+  });
+  w.on('all', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => win?.webContents.send(EVENTS.claudeChanged), 1000);
+  });
+  w.on('error', () => undefined);
+  app.on('will-quit', () => void w.close());
+}
+
 async function takenIds(): Promise<string[]> {
   return (await Promise.all(store.get().projects.map(summaryOf))).flatMap((x) => (x.project ? [x.project.id] : []));
 }
@@ -249,6 +267,8 @@ function registerIpc(): void {
     return r;
   });
 
+  ipcMain.handle(CHANNELS.claudeActivity, async () => claudeActivity(store.get().projects, await getClient()));
+
   ipcMain.handle(CHANNELS.githubStatus, async (): Promise<GitHubStatus> => {
     const c = await getClient();
     if (!c) return { connected: false };
@@ -272,6 +292,7 @@ function registerIpc(): void {
     client = c;
     clientVia = 'app';
     clientLoaded = true;
+    clearCloudCache();
     // Never written to disk in plain text: without the OS key store the token lasts until the app closes.
     if (!safeStorage.isEncryptionAvailable())
       return { connected: true, login, via: 'app', note: "This computer can't encrypt the token, so it is kept only until the app closes." };
@@ -288,6 +309,7 @@ function registerIpc(): void {
     client = null;
     clientVia = undefined;
     clientLoaded = false;
+    clearCloudCache();
   });
 
   ipcMain.handle(CHANNELS.githubListRepos, async (): Promise<GitHubRepoChoice[]> => {
@@ -353,6 +375,7 @@ app.whenReady().then(async () => {
   watchRegistered();
   createWindow();
   setInterval(() => void pollGitHub(), 45_000);
+  watchClaudeLogs();
   win?.on('focus', () => void pollGitHub());
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

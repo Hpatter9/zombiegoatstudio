@@ -4,6 +4,8 @@ import { OverviewTab } from './OverviewTab';
 import { BacklogTab } from './BacklogTab';
 import { LogTab } from './LogTab';
 import { BriefTab } from './BriefTab';
+import { ClaudeTab } from './ClaudeTab';
+import type { ProjectClaude } from '@shared/claude';
 import { ago, health, HealthPill, Progress, TABS, type Tab } from '../ui';
 
 /** Applies an edit and reports whether it worked. Problems are shown as a notice. */
@@ -11,13 +13,14 @@ export type EditFn = (edit: ProjectEdit) => Promise<boolean>;
 
 interface Props {
   summary: ProjectSummary;
+  claude?: ProjectClaude;
   tab: Tab;
   onTab(tab: Tab): void;
   onRemove(): void;
   onNotice(text: string, bad?: boolean): void;
 }
 
-export function ProjectPage({ summary, tab, onTab: setTab, onRemove, onNotice }: Props) {
+export function ProjectPage({ summary, claude, tab, onTab: setTab, onRemove, onNotice }: Props) {
   const [files, setFiles] = useState<ProjectFiles | null>(null);
   const root = summary.path;
 
@@ -134,6 +137,7 @@ export function ProjectPage({ summary, tab, onTab: setTab, onRemove, onNotice }:
           >
             {name}
             {name === 'Backlog' && t.open > 0 && <span className="tab-count">{t.open}</span>}
+            {name === 'Claude' && working(claude) > 0 && <span className="tab-count live">{working(claude)} working</span>}
             {name === 'Art' && summary.openArt > 0 && <span className="tab-count">{summary.openArt}</span>}
           </button>
         ))}
@@ -145,6 +149,7 @@ export function ProjectPage({ summary, tab, onTab: setTab, onRemove, onNotice }:
           <>
             {tab === 'Overview' && <OverviewTab files={files} edit={edit} onOpenLog={() => setTab('Log')} />}
             {tab === 'Backlog' && <BacklogTab text={files.backlog} edit={edit} />}
+            {tab === 'Claude' && <ClaudeTab data={claude} />}
             {tab === 'Art' && <p className="muted">This project's art requests and style guide. Arrives in milestone 5.</p>}
             {tab === 'Log' && <LogTab text={files.log} edit={edit} />}
             {tab === 'Brief' && <BriefTab key={root} text={files.brief} edit={edit} />}
@@ -162,4 +167,10 @@ export function Missing({ file }: { file: string }) {
       {file} is missing. Remove the project and add it again to recreate it from the template; nothing else in the folder is touched.
     </p>
   );
+}
+
+/** How many of Claude's sessions on this project are working right now, here or in the cloud. */
+export function working(c: ProjectClaude | undefined): number {
+  if (!c) return 0;
+  return c.local.filter((s) => s.state === 'working').length + c.cloud.filter((b) => b.state === 'working').length;
 }

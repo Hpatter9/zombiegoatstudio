@@ -69,3 +69,19 @@ Borrowed from studio and planning tools: Codecks (decks that show counts and blo
   token, the app uses the GitHub CLI's (`gh auth token`) if it is signed in.
 - **Limits:** a GitHub project has no folder, so Open folder becomes Open on GitHub, and the Claude Code launcher
   (milestone 4) and the art pipeline's file moves (milestone 5) will need a folder project.
+
+## Claude activity (2026-12-10)
+
+Two sources, shown side by side on a project's Claude tab so they can be compared:
+
+- **On this PC:** Claude Code's session logs, `%USERPROFILE%\.claude\projects\*\<session>.jsonl` (or
+  `CLAUDE_CONFIG_DIR`). The app reads the first 64 KB and last 256 KB of each log changed in the last 14 days, and
+  watches the folder. A session belongs to a folder project if it ran in that folder; to a GitHub project if it ran in
+  any clone of that repo (matched by the clone's GitHub remote). Working: the log changed in the last 3 minutes and the
+  turn hadn't ended (a `stop_hook_summary` record ends a turn). Waiting: the turn ended, within a day. Idle: older.
+  This reads a format Claude Code doesn't document, so it may need updating when Claude Code changes.
+- **In the cloud:** the repo's `claude/` branches through GitHub, each with its newest commit, any open pull request,
+  and the `Claude-Session:` link from the commit message. Working: pushed in the last 20 minutes. Checked at most every
+  40 seconds per repo; commit details are cached by sha. Folder projects use their GitHub remote.
+- Home has a "Claude right now" panel (anything from the last day, working first) and cards show "Claude working".
+- The Claude tab sits after Backlog, so the tab shortcuts are now Ctrl+1…6.

@@ -338,3 +338,41 @@ button.hero-stat:hover { border-color: var(--line); background: rgba(255, 255, 2
 .repo-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .repo-name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 button.small-btn { padding: 4px 12px; font-size: 12.5px; }
+
+/* Claude activity */
+.claude-state { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+.claude-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.claude-state.working { color: #d9a2ff; }
+.claude-state.working .claude-dot { box-shadow: 0 0 0 3px rgba(217, 162, 255, 0.25); animation: claude-pulse 1.4s ease-in-out infinite; }
+.claude-state.waiting { color: var(--quiet); }
+.claude-state.idle { color: var(--faint); }
+@keyframes claude-pulse { 50% { box-shadow: 0 0 0 6px rgba(217, 162, 255, 0); transform: scale(0.85); } }
+.claude-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+@media (max-width: 1100px) { .claude-cols { grid-template-columns: 1fr; } }
+.claude-col { display: flex; flex-direction: column; gap: 10px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 14px; }
+.claude-col-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.claude-col-head .label-head { margin: 0; }
+.claude-empty { padding: 14px; border: 1px dashed var(--line); border-radius: 8px; }
+.claude-row { background: var(--card); border: 1px solid var(--line-soft); border-radius: 10px; padding: 11px 13px; display: flex; flex-direction: column; gap: 6px; }
+.claude-row.working { border-color: rgba(217, 162, 255, 0.45); background: linear-gradient(90deg, rgba(217, 162, 255, 0.07), var(--card) 50%); }
+.claude-row.idle { opacity: 0.7; }
+.claude-row header { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.claude-title { font-weight: 600; color: var(--text); text-decoration: none; }
+a.claude-title:hover { text-decoration: underline; }
+.claude-action { font-size: 13px; color: #d6d9e2; }
+.claude-prompt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.claude-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.claude-meta a.chip { text-decoration: none; }
+.chip.pr { color: var(--primary); border-color: rgba(139, 124, 255, 0.45); }
+.nowrap { white-space: nowrap; }
+.tab-count.live { background: rgba(217, 162, 255, 0.15); color: #d9a2ff; }
+.claude-now { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.claude-now-item { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line-soft); border-radius: 9px; padding: 8px 10px; min-width: 0; }
+.claude-now-item:hover { border-color: var(--line); background: var(--card-hover); }
+.claude-now-top { display: flex; align-items: center; gap: 6px; }
+.dot.inline { display: inline-block; width: 7px; height: 7px; vertical-align: 1px; }
+.activity-second { margin-top: 18px; }
+.claude-quiet { margin: 0 0 6px; }
+button.claude-chip { cursor: pointer; }
+.activity { min-width: 0; }
+.claude-now-item > .ellipsis, .claude-now-item > .timeline-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

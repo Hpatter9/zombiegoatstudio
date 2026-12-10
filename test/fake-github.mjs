@@ -13,7 +13,8 @@ export async function startFakeGitHub(repos, { token = 'test-token', login = 'hu
   const commitsByRepo = {};
   for (const [full, r] of Object.entries(repos)) {
     const sha = randomBytes(20).toString('hex');
-    state.repos[full] = { branch: r.branch ?? 'main', private: !!r.private, head: sha, files: { ...r.files } };
+    // extraBranches: { 'claude/x': { message, date } } for branches other than the main one; pulls: [{ number, title, branch, draft }]
+    state.repos[full] = { branch: r.branch ?? 'main', private: !!r.private, head: sha, files: { ...r.files }, extraBranches: r.extraBranches ?? {}, pulls: r.pulls ?? [] };
     commitsByRepo[full] = [{ sha, message: 'initial', files: { ...r.files } }];
   }
   const trees = {};
@@ -66,6 +67,27 @@ export async function startFakeGitHub(repos, { token = 'test-token', login = 'hu
     if (rest.length === 0 && req.method === 'GET')
       return send(res, 200, { full_name: key, name: key.split('/')[1], owner: { login: key.split('/')[0] }, default_branch: repo.branch, private: repo.private, html_url: `https://github.com/${key}` });
 
+    if (rest[0] === 'git' && rest[1] === 'matching-refs' && rest[2] === 'heads' && req.method === 'GET') {
+      const prefix = rest.slice(3).join('/');
+      const all = { [repo.branch]: repo.head, ...Object.fromEntries(Object.keys(repo.extraBranches).map((b) => [b, 'sha-' + b.replace(/\W/g, '-')])) };
+      return send(
+        res,
+        200,
+        Object.entries(all)
+          .filter(([b]) => b.startsWith(prefix))
+          .sort()
+          .map(([b, sha]) => ({ ref: `refs/heads/${b}`, object: { sha } })),
+      );
+    }
+    if (rest[0] === 'git' && rest[1] === 'commits' && req.method === 'GET' && rest[2]?.startsWith('sha-')) {
+      const b = Object.keys(repo.extraBranches).find((x) => 'sha-' + x.replace(/\W/g, '-') === rest[2]);
+      if (!b) return send(res, 404, { message: 'Not Found' });
+      state.commitLookups = (state.commitLookups ?? 0) + 1;
+      return send(res, 200, { sha: rest[2], message: repo.extraBranches[b].message, committer: { date: repo.extraBranches[b].date } });
+    }
+    if (rest[0] === 'pulls' && req.method === 'GET') {
+      return send(res, 200, repo.pulls.map((p) => ({ number: p.number, title: p.title, html_url: `https://github.com/${key}/pull/${p.number}`, draft: !!p.draft, head: { ref: p.branch } })));
+    }
     if (rest[0] === 'git' && rest[1] === 'ref' && rest[2] === 'heads' && req.method === 'GET') {
       const branch = rest.slice(3).join('/');
       if (branch !== repo.branch) return send(res, 404, { message: 'Not Found' });

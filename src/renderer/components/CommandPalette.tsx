@@ -120,7 +120,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
 export const SHORTCUTS: [string[], string][] = [
   [['Ctrl', 'K'], 'Command menu: jump to anything'],
   [['Alt', '1…9'], 'Open project 1 to 9 in the sidebar'],
-  [['Ctrl', '1…5'], 'Switch project tab: Overview, Backlog, Art, Log, Brief'],
+  [['Ctrl', '1…6'], 'Switch project tab: Overview, Backlog, Claude, Art, Log, Brief'],
   [['G', 'H'], 'Go home'],
   [['G', 'T'], 'Go to Today'],
   [['N'], 'New task (on the Backlog tab)'],

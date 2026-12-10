@@ -139,6 +139,23 @@ export class GitHubClient {
     const created = await this.req<any>('POST', `${R}/git/commits`, { message, tree: tree.sha, parents: [parent] });
     await this.req('PATCH', `${R}/git/refs/heads/${filePath(branch)}`, { sha: created.sha, force: false });
   }
+  /** Branches whose names start with a prefix (e.g. "claude/"), with the commit each points at. */
+  async branchesStartingWith(owner: string, repo: string, prefix: string): Promise<{ branch: string; sha: string }[]> {
+    const refs = await this.req<any[]>('GET', `/repos/${enc(owner)}/${enc(repo)}/git/matching-refs/heads/${filePath(prefix)}`);
+    return refs.map((r) => ({ branch: String(r.ref).replace(/^refs\/heads\//, ''), sha: r.object.sha }));
+  }
+
+  /** A commit's message and date. */
+  async commitInfo(owner: string, repo: string, sha: string): Promise<{ message: string; date: string }> {
+    const c = await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}/git/commits/${sha}`);
+    return { message: c.message ?? '', date: c.committer?.date ?? c.author?.date ?? '' };
+  }
+
+  /** Open pull requests, newest first. */
+  async openPulls(owner: string, repo: string): Promise<{ number: number; title: string; url: string; draft: boolean; branch: string }[]> {
+    const prs = await this.req<any[]>('GET', `/repos/${enc(owner)}/${enc(repo)}/pulls?state=open&per_page=50`);
+    return prs.map((p) => ({ number: p.number, title: p.title, url: p.html_url, draft: !!p.draft, branch: p.head?.ref ?? '' }));
+  }
 }
 
 /** "owner/repo", a github.com URL, or "git@github.com:owner/repo.git" → owner and repo. */

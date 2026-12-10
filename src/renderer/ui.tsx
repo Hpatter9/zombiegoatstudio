@@ -3,7 +3,7 @@
 import { daysBetween, healthOf, type Health } from '@shared/summary';
 import type { ProjectSummary } from '@shared/types';
 
-export const TABS = ['Overview', 'Backlog', 'Art', 'Log', 'Brief'] as const;
+export const TABS = ['Overview', 'Backlog', 'Claude', 'Art', 'Log', 'Brief'] as const;
 export type Tab = (typeof TABS)[number];
 
 export type View = { kind: 'home' } | { kind: 'today' } | { kind: 'art' } | { kind: 'project'; path: string; tab: Tab };
@@ -76,4 +76,26 @@ export function isTyping(target: EventTarget | null): boolean {
   if (!el) return false;
   const tag = el.tagName;
   return tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && (el as HTMLInputElement).type !== 'checkbox') || el.isContentEditable;
+}
+
+/** "just now", "12 min ago", "3 h ago", then days. For times rather than dates. */
+export function agoTime(iso: string | null, now = Date.now()): string {
+  if (!iso) return 'never';
+  const min = Math.round((now - Date.parse(iso)) / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} h ago`;
+  return ago(iso.slice(0, 10));
+}
+
+export const CLAUDE_STATE_LABEL = { working: 'Working', waiting: 'Waiting on you', idle: 'Idle' } as const;
+
+export function ClaudeBadge({ state, label }: { state: 'working' | 'waiting' | 'idle'; label?: string }) {
+  return (
+    <span className={`claude-state ${state}`}>
+      <span className="claude-dot" />
+      {label ?? CLAUDE_STATE_LABEL[state]}
+    </span>
+  );
 }
