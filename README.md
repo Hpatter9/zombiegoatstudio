@@ -20,7 +20,9 @@ npm run build      # into out/; npm start runs the built app
 
 1. **Shell and project registry**: done. Window, sidebar, add a project by picking a folder, missing `.studio` files
    created from `templates/`, home cards, shared asset libraries.
-2. Project files: Overview, Backlog, Log and Brief tabs, editing, file watching.
+2. **Project files**: done. Overview (status sections editable in place, latest log), Backlog (add, edit, tick, drag
+   between groups), Log (all entries, add a manual one), Brief (CLAUDE.md). Files are watched and the app reloads
+   when they change on disk.
 3. Today view.
 4. Claude Code launcher.
 5. Art pipeline.
@@ -31,7 +33,7 @@ npm run build      # into out/; npm start runs the built app
 src/main/       Electron main: window, settings, registering projects, IPC
 src/preload/    the typed bridge (window.studio)
 src/renderer/   React screens and components
-src/shared/     types, the bridge's interface, line-by-line parsers
+src/shared/     types, the bridge's interface, line-by-line parsers and writers (backlog, status, log)
 templates/      starter files for a newly registered project
 test/           Vitest
 ```

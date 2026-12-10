@@ -28,3 +28,14 @@ Answers to the spec's open questions (2026-11-14), and choices made while buildi
 - **Open art requests** on a card count `needed` and `generated`.
 - **A missing project id** falls back to the folder name, so it stays put if the display name is edited.
 - **Removing a project** only forgets it; its folder and `.studio` files are left alone.
+- **Edits are sent as actions, not files.** The renderer sends "tick T-012" or "add a task to Next"; the main process
+  reads the file fresh, changes those lines and writes it back, one edit at a time per file. An edit made in a text
+  editor in the meantime is never lost. CLAUDE.md is the exception (edited whole): saving is refused if it changed on
+  disk since editing began.
+- **New task ids** are one more than the highest `T-` number anywhere in BACKLOG.md. There is no delete in the app, so
+  an id is never handed out twice; deleting by hand can free the top id.
+- **Editing a STATUS.md section** sets its `Last updated:` line to today (added above the first heading if missing).
+- **Manual log entries** are `## <today> — <title>`, one bullet per line, then `Source: manual`, added above the
+  newest entry.
+- **Tasks above the first heading** in BACKLOG.md show under Now but stay where they are in the file.
+- **File watching** uses chokidar on each project's `.studio/` folder and `CLAUDE.md`, batched for 150 ms.

@@ -19,11 +19,18 @@ export function App() {
 
   useEffect(() => {
     void refresh();
-    // Until file watching arrives, the cards are read again whenever the window comes back into focus.
+    // Cards are read again when a project's files change on disk, and when the window comes back into focus
+    // (which catches a folder that went missing or came back).
+    const stop = window.studio.onProjectChanged(() => void refresh());
     const onFocus = () => void refresh();
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    return () => {
+      stop();
+      window.removeEventListener('focus', onFocus);
+    };
   }, [refresh]);
+
+  const notify = useCallback((text: string, bad?: boolean) => setNotice({ text, bad }), []);
 
   useEffect(() => {
     if (!notice) return;
@@ -85,7 +92,7 @@ export function App() {
       />
       <main className="main">
         {view.kind === 'home' && <Home projects={projects} onOpen={(path) => setView({ kind: 'project', path })} onAdd={addProject} />}
-        {view.kind === 'project' && current && <ProjectPage summary={current} onRemove={() => removeProject(current)} />}
+        {view.kind === 'project' && current && <ProjectPage summary={current} onRemove={() => removeProject(current)} onNotice={notify} />}
         {view.kind === 'today' && (
           <Placeholder title="Today" text="Tasks you pick for the day from any backlog will be listed here. This arrives in milestone 3." />
         )}

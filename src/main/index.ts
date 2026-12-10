@@ -3,11 +3,13 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import { CHANNELS } from '../shared/api';
-import type { RegisterResult } from '../shared/types';
+import { CHANNELS, EVENTS } from '../shared/api';
+import type { ProjectEdit, RegisterResult } from '../shared/types';
 import { nameFromFolder, PROJECT_COLORS, readSummary, scaffoldProject } from './project';
 import { samePath, SettingsStore } from './settings';
+import { applyEdit, readProjectFiles } from './projectFiles';
 import { TEMPLATES } from './templates';
+import { ProjectWatcher } from './watcher';
 
 app.setName('Zombie Goat Studio');
 // Lets a test run point the app at its own settings folder.
@@ -15,6 +17,14 @@ if (process.env.ZGS_USER_DATA) app.setPath('userData', process.env.ZGS_USER_DATA
 
 const store = new SettingsStore(app.getPath('userData'));
 let win: BrowserWindow | null = null;
+const watcher = new ProjectWatcher((projectPath) => win?.webContents.send(EVENTS.projectChanged, projectPath));
+const watchRegistered = () => watcher.sync(store.get().projects.map((p) => p.path));
+
+/** The registered project with this path, or undefined. The renderer can only touch registered projects. */
+function registered(projectPath: unknown): string | undefined {
+  if (typeof projectPath !== 'string') return undefined;
+  return store.get().projects.find((p) => samePath(p.path, projectPath))?.path;
+}
 
 function today(): string {
   const d = new Date();
@@ -113,6 +123,7 @@ function registerIpc(): void {
       return { ok: false, error: `Couldn't create the Studio files: ${(e as Error).message}`, created: [] };
     }
     await store.update((st) => st.projects.push({ path: folder, addedAt: new Date().toISOString() }));
+    watchRegistered();
     return { ok: true, created, summary: await readSummary(folder) };
   });
 
@@ -121,6 +132,7 @@ function registerIpc(): void {
       s.projects = s.projects.filter((p) => !samePath(p.path, projectPath));
       s.today = s.today.filter((t) => !samePath(t.projectPath, projectPath));
     });
+    watchRegistered();
   });
 
   ipcMain.handle(CHANNELS.listLibraries, async () => store.get().assetLibraries);
@@ -149,16 +161,31 @@ function registerIpc(): void {
     const known = [...s.projects.map((p) => p.path), ...s.assetLibraries.map((l) => l.path)];
     if (known.some((k) => samePath(k, folderPath))) await shell.openPath(folderPath);
   });
+
+  ipcMain.handle(CHANNELS.readProjectFiles, async (_e, projectPath: string) => {
+    const root = registered(projectPath);
+    if (!root) throw new Error('That project is not registered.');
+    return readProjectFiles(root);
+  });
+
+  ipcMain.handle(CHANNELS.editProject, async (_e, projectPath: string, edit: ProjectEdit) => {
+    const root = registered(projectPath);
+    if (!root) throw new Error('That project is not registered.');
+    return applyEdit(root, edit, today());
+  });
 }
 
 app.whenReady().then(async () => {
   await store.load();
   registerIpc();
+  watchRegistered();
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+app.on('will-quit', () => void watcher.close());
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

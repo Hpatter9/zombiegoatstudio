@@ -96,3 +96,31 @@ export interface RegisterResult {
   created: string[];
   summary?: ProjectSummary;
 }
+
+/** The text of a project's editable files, or null for a file that is missing. */
+export interface ProjectFiles {
+  status: string | null;
+  backlog: string | null;
+  log: string | null;
+  brief: string | null;
+}
+
+/**
+ * One change to a project's files. The main process applies it to the file as it is on disk at that moment,
+ * so an edit made in a text editor meanwhile is never lost.
+ */
+export type ProjectEdit =
+  | { kind: 'setDone'; id: string; done: boolean }
+  | { kind: 'addTask'; group: string; title: string; notes?: string }
+  | { kind: 'editTask'; id: string; title: string; tags: string[]; notes: string }
+  | { kind: 'moveTask'; id: string; group: string; beforeId?: string }
+  | { kind: 'setStatusSection'; name: string; body: string }
+  | { kind: 'addLogEntry'; title: string; bullets: string[] }
+  /** Replaces CLAUDE.md whole. `base` is the text the edit started from; it is refused if the file changed since. */
+  | { kind: 'writeBrief'; base: string | null; text: string };
+
+export interface EditResult {
+  ok: boolean;
+  error?: string;
+  files: ProjectFiles;
+}

@@ -1,7 +1,7 @@
 // The bridge between the renderer and the main process. The renderer has no file or process
 // access of its own; everything goes through these calls.
 
-import type { AssetLibrary, ProjectSummary, RegisterResult } from './types';
+import type { AssetLibrary, EditResult, ProjectEdit, ProjectFiles, ProjectSummary, RegisterResult } from './types';
 
 export interface StudioApi {
   /** Every registered project's card, in the order they were added. */
@@ -15,7 +15,18 @@ export interface StudioApi {
   removeLibrary(libraryPath: string): Promise<void>;
   /** Opens the folder in Explorer. */
   openFolder(folderPath: string): Promise<void>;
+  /** STATUS.md, BACKLOG.md, LOG.md and CLAUDE.md of a registered project. */
+  readProjectFiles(projectPath: string): Promise<ProjectFiles>;
+  /** Applies one edit to a registered project's files, and gives back the files as they now are. */
+  editProject(projectPath: string, edit: ProjectEdit): Promise<EditResult>;
+  /** Called with a project's path whenever its Studio files change on disk. Returns a function that stops listening. */
+  onProjectChanged(listener: (projectPath: string) => void): () => void;
 }
+
+/** Events the main process sends to the renderer. */
+export const EVENTS = {
+  projectChanged: 'projects:changed',
+} as const;
 
 export const CHANNELS = {
   listProjects: 'projects:list',
@@ -25,4 +36,6 @@ export const CHANNELS = {
   addLibrary: 'libraries:add',
   removeLibrary: 'libraries:remove',
   openFolder: 'shell:openFolder',
-} as const satisfies Record<keyof StudioApi, string>;
+  readProjectFiles: 'project:readFiles',
+  editProject: 'project:edit',
+} as const satisfies Record<Exclude<keyof StudioApi, 'onProjectChanged'>, string>;

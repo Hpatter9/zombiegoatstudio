@@ -1,0 +1,193 @@
+import { useState, type DragEvent } from 'react';
+import { parseBacklog, splitTitle, type Task } from '@shared/backlog';
+import { Missing, type EditFn } from './ProjectPage';
+
+const DRAG_TYPE = 'application/x-studio-task';
+
+export function BacklogTab({ text, edit }: { text: string | null; edit: EditFn }) {
+  const [dropAt, setDropAt] = useState<string | null>(null);
+  const [showDone, setShowDone] = useState(true);
+  if (text === null) return <Missing file=".studio/BACKLOG.md" />;
+  const backlog = parseBacklog(text);
+  const groupNames = backlog.groups.map((g) => g.name);
+
+  const drop = (e: DragEvent, group: string, beforeId?: string) => {
+    const id = e.dataTransfer.getData(DRAG_TYPE);
+    setDropAt(null);
+    if (!id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void edit({ kind: 'moveTask', id, group, beforeId });
+  };
+  const over = (e: DragEvent, key: string) => {
+    if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    if (dropAt !== key) setDropAt(key);
+  };
+
+  return (
+    <div className="backlog">
+      <div className="row">
+        <label className="muted small check">
+          <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show ticked tasks
+        </label>
+        <span className="muted small">Drag a task to move it. Tags go in the title, like #bug.</span>
+      </div>
+      {backlog.groups.map((g) => {
+        const tasks = showDone ? g.tasks : g.tasks.filter((t) => !t.done);
+        const open = g.tasks.filter((t) => !t.done).length;
+        return (
+          <section
+            key={g.name}
+            className={`group${dropAt === `group:${g.name}` ? ' drop' : ''}`}
+            onDragOver={(e) => over(e, `group:${g.name}`)}
+            onDragLeave={() => setDropAt(null)}
+            onDrop={(e) => drop(e, g.name)}
+          >
+            <h2 className="label-head">
+              {g.name} <span className="count">{open}</span>
+            </h2>
+            {tasks.map((t) => (
+              <TaskRow
+                key={t.id}
+                task={t}
+                groups={groupNames}
+                edit={edit}
+                dropHere={dropAt === `task:${t.id}`}
+                onDragOver={(e) => over(e, `task:${t.id}`)}
+                onDrop={(e) => drop(e, g.name, t.id)}
+              />
+            ))}
+            {tasks.length === 0 && <p className="muted small empty-group">No tasks.</p>}
+            <AddTask group={g.name} edit={edit} />
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+interface RowProps {
+  task: Task;
+  groups: string[];
+  edit: EditFn;
+  dropHere: boolean;
+  onDragOver(e: DragEvent): void;
+  onDrop(e: DragEvent): void;
+}
+
+function TaskRow({ task, groups, edit, dropHere, onDragOver, onDrop }: RowProps) {
+  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
+  return (
+    <div
+      className={`task${task.done ? ' done' : ''}${dropHere ? ' drop-before' : ''}`}
+      draggable={!editing}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(DRAG_TYPE, task.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
+      {editing ? (
+        <TaskEditor task={task} groups={groups} edit={edit} onClose={() => setEditing(false)} />
+      ) : (
+        <>
+          <div className="task-line">
+            <input
+              type="checkbox"
+              checked={task.done}
+              title={task.done ? 'Untick' : 'Tick off'}
+              onChange={(e) => void edit({ kind: 'setDone', id: task.id, done: e.target.checked })}
+            />
+            <span className="task-id">{task.id}</span>
+            <span className="task-title" onDoubleClick={() => setEditing(true)}>
+              {task.title}
+            </span>
+            {task.tags.map((t) => (
+              <span key={t} className={`chip tag${t === 'review' ? ' review' : ''}`}>
+                {t === 'review' ? 'Ready for review' : `#${t}`}
+              </span>
+            ))}
+            <div className="spacer" />
+            {task.notes && (
+              <button className="link small" onClick={() => setOpen(!open)}>
+                {open ? 'Hide notes' : 'Notes'}
+              </button>
+            )}
+            <button className="link small" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          </div>
+          {open && task.notes && <pre className="task-notes">{task.notes}</pre>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function TaskEditor({ task, groups, edit, onClose }: { task: Task; groups: string[]; edit: EditFn; onClose(): void }) {
+  const [title, setTitle] = useState([task.title, ...task.tags.map((t) => `#${t}`)].join(' '));
+  const [notes, setNotes] = useState(task.notes);
+  const [group, setGroup] = useState(groups.find((g) => g.toLowerCase() === task.group.toLowerCase()) ?? groups[0]);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    const parts = splitTitle(title);
+    if (!parts.title) return;
+    setSaving(true);
+    let ok = await edit({ kind: 'editTask', id: task.id, title: parts.title, tags: parts.tags, notes });
+    if (ok && group.toLowerCase() !== task.group.toLowerCase()) ok = await edit({ kind: 'moveTask', id: task.id, group });
+    setSaving(false);
+    if (ok) onClose();
+  };
+  return (
+    <div className="editor task-editor" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="row">
+        <span className="task-id">{task.id}</span>
+        <input
+          autoFocus
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && void save()}
+        />
+        <select value={group} onChange={(e) => setGroup(e.target.value)} title="Group">
+          {groups.map((g) => (
+            <option key={g}>{g}</option>
+          ))}
+        </select>
+      </div>
+      <textarea placeholder="Notes (optional)" rows={Math.max(2, notes.split('\n').length)} value={notes} onChange={(e) => setNotes(e.target.value)} />
+      <div className="row">
+        <button className="primary" disabled={saving || !splitTitle(title).title} onClick={() => void save()}>
+          Save
+        </button>
+        <button onClick={onClose}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function AddTask({ group, edit }: { group: string; edit: EditFn }) {
+  const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    if (!splitTitle(title).title || busy) return;
+    setBusy(true);
+    if (await edit({ kind: 'addTask', group, title })) setTitle('');
+    setBusy(false);
+  };
+  return (
+    <div className="add-task">
+      <input
+        placeholder={`Add a task to ${group}`}
+        value={title}
+        disabled={busy}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && void add()}
+      />
+    </div>
+  );
+}
