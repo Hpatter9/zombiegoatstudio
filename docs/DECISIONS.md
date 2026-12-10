@@ -10,7 +10,8 @@ Answers to the spec's open questions (2026-11-14), and choices made while buildi
 - **Send to Claude Code default:** interactive.
 - **Where approved art lands:** chosen per request. A request defaults to its project's `assetsDir`, and can target a
   registered shared asset library (such as `chronos-assets`) instead.
-- **First projects to register:** `chronos-godot`, `legends-of-the-fall`, `forefront-hub`. (The spec's "Little Wayfarers"
+- **First projects to register:** `chronos-godot`, `legends-of-the-fall`, `forefront-hub`, and the mech game SCRAPFALL
+  (`Zombiegoat-studios-mechs`, added 2026-12-10; its `.studio` files are on that repo's `claude/studio-files` branch). (The spec's "Little Wayfarers"
   and the PixiJS town builder are out of date: Little-Town is frozen and the town builder now lives in chronos-godot.)
 - **Project folder paths:** not hardcoded. Each project is added with a folder picker.
 
