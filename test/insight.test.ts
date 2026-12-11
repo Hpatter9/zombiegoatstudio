@@ -77,6 +77,46 @@ describe('reading a repo for the app', () => {
     expect(gh.state.treeLookups).toBe(1);
   });
 
+  it('still reads a huge repo whose whole file list GitHub will not give', async () => {
+    const big = await startFakeGitHub({
+      'Hpatter9/legends-of-the-fall': {
+        files: {
+          'README.md': '# Legends of the Last Keep\n\nA roguelite about a falling kingdom.\n',
+          'package.json': JSON.stringify({ name: 'legends-of-the-fall', dependencies: { phaser: '3' } }),
+          'src/main.ts': 'x',
+          'public/icons/icon-512.png': 'png-bytes',
+          'art-source/deep/a/b/c/icon.png': 'not this one',
+          '.studio/project.json': JSON.stringify({ id: 'legends-of-the-fall', name: 'Legends of the fall', type: 'game' }),
+        },
+        treeFails: true,
+      },
+      'Hpatter9/chronos-godot': {
+        files: {
+          'README.md': '# Chronos\n',
+          'game/project.godot': '[application]\nconfig/name="Chronos Settlement"\nconfig/features=PackedStringArray("4.5", "C#")\nconfig/icon="res://art/logo.svg"\n',
+          'game/art/logo.svg': SVG,
+        },
+        treeFails: true,
+      },
+    });
+    try {
+      const client = new GitHubClient('test-token', big.url);
+      const legends = new GitHubReader(client, 'Hpatter9', 'legends-of-the-fall', 'main', async () => big.state.repos['Hpatter9/legends-of-the-fall'].head);
+      const project = readProjectJson({ id: 'legends-of-the-fall', name: 'Legends of the fall', type: 'game' }, 'legends-of-the-fall');
+      const l = await readInsight(legends, project, 'legends-of-the-fall', icon, NOW);
+      expect(l).toMatchObject({ name: 'Legends of the Last Keep', description: 'A roguelite about a falling kingdom.', iconPath: 'public/icons/icon-512.png' });
+      expect(l.tech).toContain('Phaser');
+      expect(l.problem).toBeUndefined();
+
+      // project.godot one folder down, and the icon it names deeper still, are found without the whole tree.
+      const chronos = new GitHubReader(client, 'Hpatter9', 'chronos-godot', 'main', async () => big.state.repos['Hpatter9/chronos-godot'].head);
+      const c = await readInsight(chronos, readProjectJson({ id: 'chronos-godot', name: 'Chronos godot' }, 'chronos-godot'), 'chronos-godot', icon, NOW);
+      expect(c).toMatchObject({ name: 'Chronos Settlement', iconPath: 'game/art/logo.svg', tech: ['Godot 4.5', 'C#'] });
+    } finally {
+      await big.close();
+    }
+  });
+
   it('caches by head and reads again when the head moves', async () => {
     const client = new GitHubClient('test-token', gh.url);
     let headSha = 'a';

@@ -24,6 +24,8 @@ export async function startFakeGitHub(repos, { token = 'test-token', login = 'hu
     state.repos[full].history = r.history ?? [];
     state.repos[full].openIssues = r.openIssues ?? 0;
     state.repos[full].description = r.description ?? '';
+    // treeFails: the whole-tree (recursive) request fails, as it can for a huge repo.
+    state.repos[full].treeFails = !!r.treeFails;
   }
   const trees = {};
   const pending = {};
@@ -76,10 +78,25 @@ export async function startFakeGitHub(repos, { token = 'test-token', login = 'hu
       return send(res, 200, { full_name: key, name: key.split('/')[1], owner: { login: key.split('/')[0] }, default_branch: repo.branch, private: repo.private, html_url: `https://github.com/${key}`, open_issues_count: repo.openIssues, description: repo.description });
 
     if (rest[0] === 'git' && rest[1] === 'trees' && req.method === 'GET') {
-      const c = commitsByRepo[key].find((x) => x.sha === rest[2]);
+      // A commit sha, or "dir:<commit sha>:<folder>" for a folder inside it.
+      const [csha, dirPath] = rest[2].startsWith('dir:') ? [rest[2].split(':')[1], rest[2].split(':').slice(2).join(':')] : [rest[2], ''];
+      const c = commitsByRepo[key].find((x) => x.sha === csha);
       if (!c) return send(res, 404, { message: 'Not Found' });
-      state.treeLookups = (state.treeLookups ?? 0) + 1;
-      return send(res, 200, { truncated: false, tree: Object.entries(c.files).map(([p, t]) => ({ path: p, type: 'blob', sha: blobSha(t), size: Buffer.byteLength(t) })) });
+      if (url.searchParams.get('recursive')) {
+        state.treeLookups = (state.treeLookups ?? 0) + 1;
+        if (repo.treeFails) return send(res, 502, { message: 'Server Error' });
+        return send(res, 200, { truncated: false, tree: Object.entries(c.files).map(([p, t]) => ({ path: p, type: 'blob', sha: blobSha(t), size: Buffer.byteLength(t) })) });
+      }
+      state.folderLookups = (state.folderLookups ?? 0) + 1;
+      const prefix = dirPath ? dirPath + '/' : '';
+      const seen = new Map();
+      for (const [p, t] of Object.entries(c.files)) {
+        if (!p.startsWith(prefix)) continue;
+        const rest2 = p.slice(prefix.length).split('/');
+        if (rest2.length === 1) seen.set(rest2[0], { path: rest2[0], type: 'blob', sha: blobSha(t), size: Buffer.byteLength(t) });
+        else if (!seen.has(rest2[0])) seen.set(rest2[0], { path: rest2[0], type: 'tree', sha: `dir:${csha}:${prefix}${rest2[0]}` });
+      }
+      return send(res, 200, { truncated: false, tree: [...seen.values()] });
     }
     if (rest[0] === 'git' && rest[1] === 'blobs' && req.method === 'GET') {
       const text = Object.values(repo.files).find((t) => blobSha(t) === rest[2]);

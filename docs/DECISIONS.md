@@ -139,3 +139,8 @@ The Studio files say where a project stands; the repo says what it is and how bu
 - **Behind GitHub (0.3.1):** for a folder with a GitHub remote, if GitHub's default-branch head is a commit the
   folder's repo doesn't have, the card and project page say so and suggest a pull. Projects page "About" says where
   the name and icon were read from, with a Read the repo again button.
+- **Big GitHub repos (0.3.2):** GitHub's whole-tree request can time out or be refused for a repo with tens of
+  thousands of files, and everything read through it (name, README, icon, tech) failed with it. Now that request has
+  a 25 s limit; if it fails or comes back truncated, the app lists the root and the folders under it two levels deep
+  (at most 60 requests), and reads any file missing from that list by its path. The list is kept per commit, so it
+  is fetched once per push, not on every refresh.

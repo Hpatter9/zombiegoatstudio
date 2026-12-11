@@ -55,9 +55,10 @@ export class GitHubClient {
     private readonly base = process.env.ZGS_GITHUB_API || 'https://api.github.com',
   ) {}
 
-  private async req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async req<T>(method: string, path: string, body?: unknown, timeoutMs = 60_000): Promise<T> {
     const res = await fetch(this.base + path, {
       method,
+      signal: AbortSignal.timeout(timeoutMs),
       headers: {
         Authorization: `Bearer ${this.token}`,
         Accept: 'application/vnd.github+json',
@@ -156,9 +157,32 @@ export class GitHubClient {
 
   /** Every file in a commit's tree, with its blob sha and size. `truncated` is set when GitHub cut a huge tree short. */
   async tree(owner: string, repo: string, sha: string): Promise<{ files: { path: string; sha: string; size: number }[]; truncated: boolean }> {
-    const t = await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}/git/trees/${enc(sha)}?recursive=1`);
+    // A huge repo's whole tree can be slow or refused; the caller falls back to reading folder by folder.
+    const t = await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}/git/trees/${enc(sha)}?recursive=1`, undefined, 25_000);
     const files = (t.tree ?? []).filter((e: any) => e.type === 'blob').map((e: any) => ({ path: e.path, sha: e.sha, size: e.size ?? 0 }));
     return { files, truncated: !!t.truncated };
+  }
+
+  /** One folder of a tree (not recursive): its files and subfolders, by name. `sha` is a commit or tree sha. */
+  async folder(owner: string, repo: string, sha: string): Promise<{ name: string; type: 'blob' | 'tree'; sha: string; size: number }[]> {
+    const t = await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}/git/trees/${enc(sha)}`);
+    return (t.tree ?? [])
+      .filter((e: any) => e.type === 'blob' || e.type === 'tree')
+      .map((e: any) => ({ name: e.path, type: e.type, sha: e.sha, size: e.size ?? 0 }));
+  }
+
+  /** A file's raw bytes at a commit, by path. Null if there is no such file. */
+  async fileBytes(owner: string, repo: string, path: string, ref: string): Promise<Buffer | null> {
+    try {
+      const r = await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}/contents/${filePath(path)}?ref=${enc(ref)}`);
+      if (Array.isArray(r) || r.type !== 'file') return null;
+      // Files over 1 MB come without content; their blob has it.
+      if (r.encoding === 'base64' || (r.content && r.encoding !== 'none')) return Buffer.from(r.content ?? '', 'base64');
+      return r.sha ? this.blob(owner, repo, r.sha) : null;
+    } catch (e) {
+      if (e instanceof GitHubError && e.status === 404) return null;
+      throw e;
+    }
   }
 
   /** A blob's raw bytes. */

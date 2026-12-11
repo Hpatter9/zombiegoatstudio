@@ -256,8 +256,17 @@ export async function hasCommit(root: string, sha: string): Promise<boolean | nu
 }
 
 /** A repo on GitHub, read at the branch head. The file tree is fetched once per head. */
+type TreeEntry = { head: string; files: Map<string, { sha: string; size: number }>; complete: boolean };
+/** File lists by repo, kept across readers: a commit's files never change, and a big repo costs many requests. */
+const trees = new Map<string, TreeEntry>();
+
 export class GitHubReader implements RepoReader {
-  private treeFor: { head: string; files: Map<string, { sha: string; size: number }> } | null = null;
+  private get treeFor(): TreeEntry | null {
+    return trees.get(`${this.owner}/${this.repo}`.toLowerCase()) ?? null;
+  }
+  private set treeFor(t: TreeEntry) {
+    trees.set(`${this.owner}/${this.repo}`.toLowerCase(), t);
+  }
 
   constructor(
     private readonly client: GitHubClient,
@@ -274,10 +283,40 @@ export class GitHubReader implements RepoReader {
   private async tree(): Promise<Map<string, { sha: string; size: number }>> {
     const head = await this.getHead();
     if (this.treeFor?.head !== head) {
-      const t = await this.client.tree(this.owner, this.repo, head);
-      this.treeFor = { head, files: new Map(t.files.map((f) => [f.path, { sha: f.sha, size: f.size }])) };
+      const files = new Map<string, { sha: string; size: number }>();
+      let complete = false;
+      try {
+        const t = await this.client.tree(this.owner, this.repo, head);
+        for (const f of t.files) files.set(f.path, { sha: f.sha, size: f.size });
+        complete = !t.truncated;
+      } catch {
+        // A big repo's whole tree can time out or be refused: read the top folders one by one instead.
+      }
+      if (!complete) await this.walk(head, files);
+      this.treeFor = { head, files, complete };
     }
     return this.treeFor.files;
+  }
+
+  /** Lists the root and the folders under it, a few levels deep, the way listFolder does on a PC. */
+  private async walk(head: string, files: Map<string, { sha: string; size: number }>, maxDepth = 2, maxFolders = 60): Promise<void> {
+    let level: { rel: string; sha: string }[] = [{ rel: '', sha: head }];
+    let folders = 0;
+    for (let depth = 0; depth <= maxDepth && level.length; depth++) {
+      const next: { rel: string; sha: string }[] = [];
+      for (const { rel, sha } of level) {
+        if (++folders > maxFolders) return;
+        // The root failing means the repo can't be read at all; a subfolder failing is skipped.
+        const entries = depth === 0 ? await this.client.folder(this.owner, this.repo, sha) : await this.client.folder(this.owner, this.repo, sha).catch(() => []);
+        for (const e of entries) {
+          const r = rel ? `${rel}/${e.name}` : e.name;
+          if (e.type === 'tree') {
+            if (!SKIP.has(e.name) && !e.name.startsWith('.')) next.push({ rel: r, sha: e.sha });
+          } else if (!files.has(r)) files.set(r, { sha: e.sha, size: e.size });
+        }
+      }
+      level = next;
+    }
   }
 
   async list(): Promise<string[]> {
@@ -288,9 +327,13 @@ export class GitHubReader implements RepoReader {
     return b ? b.toString('utf8') : null;
   }
   async bytes(rel: string): Promise<Buffer | null> {
-    const f = (await this.tree()).get(rel);
-    if (!f || f.size > MAX_ICON_BYTES) return null;
-    return this.client.blob(this.owner, this.repo, f.sha);
+    const files = await this.tree();
+    const f = files.get(rel);
+    if (f) return f.size > MAX_ICON_BYTES ? null : this.client.blob(this.owner, this.repo, f.sha);
+    // Not in a partial listing: ask for the file by its path.
+    if (this.treeFor?.complete) return null;
+    const b = await this.client.fileBytes(this.owner, this.repo, rel, this.treeFor!.head);
+    return b && b.length <= MAX_ICON_BYTES ? b : null;
   }
   commits(): Promise<RepoCommit[]> {
     return this.client.commits(this.owner, this.repo, this.branch);
