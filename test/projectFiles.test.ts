@@ -74,3 +74,23 @@ describe('readProjectFiles', () => {
     expect(await readProjectFiles(root)).toEqual({ status: null, backlog: BACKLOG, log: null, brief: '# Brief\r\nLine\r\n' });
   });
 });
+
+describe('project details', () => {
+  const PJ = '{\r\n  "id": "chronos-godot",\r\n  "name": "Chronos godot",\r\n  "type": "game",\r\n  "color": "#5fb3a1",\r\n  "custom": {"keep": true}\r\n}\r\n';
+
+  it('changes only the name and type lines of project.json', async () => {
+    await fs.writeFile(path.join(root, '.studio', 'project.json'), PJ);
+    const r = await applyEdit(root, { kind: 'setDetails', fields: { name: 'Chronos Settlement', type: 'app' } }, '2026-12-11');
+    expect(r.ok).toBe(true);
+    expect(await read('.studio/project.json')).toBe(PJ.replace('"Chronos godot"', '"Chronos Settlement"').replace('"type": "game"', '"type": "app"'));
+  });
+
+  it('refuses bad values and broken JSON, leaving the file alone', async () => {
+    await fs.writeFile(path.join(root, '.studio', 'project.json'), PJ);
+    expect((await applyEdit(root, { kind: 'setDetails', fields: { color: 'red' } }, 'd')).error).toMatch(/Colour/);
+    expect((await applyEdit(root, { kind: 'setDetails', fields: { name: ' ' } }, 'd')).error).toMatch(/name/);
+    await fs.writeFile(path.join(root, '.studio', 'project.json'), '{ "id": "x", oops }\n');
+    expect((await applyEdit(root, { kind: 'setDetails', fields: { name: 'X' } }, 'd')).error).toMatch(/not valid JSON/);
+    expect(await read('.studio/project.json')).toBe('{ "id": "x", oops }\n');
+  });
+});

@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AssetLibrary, ProjectSummary, RegisterResult } from '@shared/types';
+import type { AssetLibrary, ProjectInsight, ProjectSummary, RegisterResult } from '@shared/types';
 import type { ProjectClaude } from '@shared/claude';
 import type { TodayEntry } from '@shared/today';
 import { TodayView } from './components/TodayView';
 import { AddProject } from './components/AddProject';
 import { Sidebar } from './components/Sidebar';
 import { buildCommands, CommandPalette, ShortcutHelp } from './components/CommandPalette';
-import { isTyping, TABS, type Tab, type View } from './ui';
+import { isTyping, nameOf, TABS, type Tab, type View } from './ui';
 import { Home } from './components/Home';
 import { ProjectPage } from './components/ProjectPage';
 import { Placeholder } from './components/Placeholder';
 
 export function App() {
-  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const [rawProjects, setProjects] = useState<ProjectSummary[] | null>(null);
+  const [insights, setInsights] = useState<Record<string, ProjectInsight>>({});
+  // Each card with what its repo says about it (name, icon, commits), once that has been read.
+  const projects = useMemo(() => rawProjects?.map((p) => (insights[p.path] ? { ...p, insight: insights[p.path] } : p)) ?? null, [rawProjects, insights]);
   const [libraries, setLibraries] = useState<AssetLibrary[]>([]);
   const [view, setView] = useState<View>({ kind: 'home' });
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -79,6 +82,25 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [overlay, projects]);
+
+  // What each repo says about its project: read now, when a project changes, and every minute (pull requests change
+  // without a file changing). The main process caches it, so this is cheap.
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      window.studio
+        .insights()
+        .then((i) => alive && setInsights(i))
+        .catch(() => undefined);
+    void load();
+    const stop = window.studio.onProjectChanged(() => void load());
+    const t = setInterval(() => document.visibilityState === 'visible' && void load(), 60_000);
+    return () => {
+      alive = false;
+      stop();
+      clearInterval(t);
+    };
+  }, [rawProjects?.length]);
 
   // Today: read now, when the list changes, and when any project's files change (a tick, a renamed task).
   useEffect(() => {
@@ -170,7 +192,7 @@ export function App() {
   };
 
   const removeProject = async (p: ProjectSummary) => {
-    const name = p.project?.name ?? p.path;
+    const name = nameOf(p);
     if (!window.confirm(`Remove ${name} from Zombie Goat Studio?\n\nIts folder and .studio files are left exactly as they are.`)) return;
     await window.studio.removeProject(p.path);
     setView({ kind: 'home' });

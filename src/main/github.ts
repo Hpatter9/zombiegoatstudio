@@ -22,6 +22,7 @@ export interface RepoInfo {
   url: string;
   pushedAt: string;
   description: string;
+  openIssues: number;
 }
 
 export interface RemoteFile {
@@ -39,6 +40,8 @@ function toRepo(r: any): RepoInfo {
     url: r.html_url,
     pushedAt: r.pushed_at ?? '',
     description: r.description ?? '',
+    // GitHub counts open pull requests as issues too.
+    openIssues: typeof r.open_issues_count === 'number' ? r.open_issues_count : 0,
   };
 }
 
@@ -149,6 +152,31 @@ export class GitHubClient {
   async commitInfo(owner: string, repo: string, sha: string): Promise<{ message: string; date: string }> {
     const c = await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}/git/commits/${sha}`);
     return { message: c.message ?? '', date: c.committer?.date ?? c.author?.date ?? '' };
+  }
+
+  /** Every file in a commit's tree, with its blob sha and size. `truncated` is set when GitHub cut a huge tree short. */
+  async tree(owner: string, repo: string, sha: string): Promise<{ files: { path: string; sha: string; size: number }[]; truncated: boolean }> {
+    const t = await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}/git/trees/${enc(sha)}?recursive=1`);
+    const files = (t.tree ?? []).filter((e: any) => e.type === 'blob').map((e: any) => ({ path: e.path, sha: e.sha, size: e.size ?? 0 }));
+    return { files, truncated: !!t.truncated };
+  }
+
+  /** A blob's raw bytes. */
+  async blob(owner: string, repo: string, sha: string): Promise<Buffer> {
+    const b = await this.req<any>('GET', `/repos/${enc(owner)}/${enc(repo)}/git/blobs/${enc(sha)}`);
+    return Buffer.from(b.content ?? '', b.encoding === 'base64' ? 'base64' : 'utf8');
+  }
+
+  /** The newest commits on a branch (at most 100), newest first. */
+  async commits(owner: string, repo: string, branch: string): Promise<{ sha: string; message: string; date: string; author: string; url: string }[]> {
+    const list = await this.req<any[]>('GET', `/repos/${enc(owner)}/${enc(repo)}/commits?sha=${enc(branch)}&per_page=100`);
+    return list.map((c) => ({
+      sha: c.sha,
+      message: c.commit?.message ?? '',
+      date: c.commit?.committer?.date ?? c.commit?.author?.date ?? '',
+      author: c.commit?.author?.name ?? c.author?.login ?? '',
+      url: c.html_url ?? '',
+    }));
   }
 
   /** Open pull requests, newest first. */

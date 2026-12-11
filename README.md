@@ -33,6 +33,9 @@ npm run dist:win   # Windows zip into release/ (unzip, run Zombie Goat Studio.ex
 3. **Today view**: done. Pick tasks from any backlog (Add to Today on a task, or + Add tasks on the Today screen).
    Ticking one there ticks it in the project's BACKLOG.md; Open in backlog jumps to the task. Home shows Today too.
    The version number is shown under the app's name in the sidebar.
+   - Repo info (0.3.0): each project's real name, description, engine and tech, version and icon are read from the
+     repo itself (project.godot, package.json, README, icon files), along with recent commits, open pull requests and
+     issues. Health counts commits as well as log entries.
 4. Claude Code launcher.
 5. Art pipeline.
 

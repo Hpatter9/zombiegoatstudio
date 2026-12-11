@@ -18,6 +18,7 @@ const api: StudioApi = {
   githubListRepos: () => ipcRenderer.invoke(CHANNELS.githubListRepos),
   addGithubProject: (repo, branch) => ipcRenderer.invoke(CHANNELS.addGithubProject, repo, branch),
   claudeActivity: () => ipcRenderer.invoke(CHANNELS.claudeActivity),
+  insights: () => ipcRenderer.invoke(CHANNELS.insights),
   today: () => ipcRenderer.invoke(CHANNELS.today),
   todayAdd: (p, id) => ipcRenderer.invoke(CHANNELS.todayAdd, p, id),
   todayRemove: (p, id) => ipcRenderer.invoke(CHANNELS.todayRemove, p, id),

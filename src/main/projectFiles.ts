@@ -3,6 +3,7 @@
 // as one small commit for a GitHub repo.
 
 import { addTask, BacklogError, editTask, moveTask, setDone } from '../shared/backlog';
+import { setJsonString } from '../shared/detect';
 import { eolOf } from '../shared/lines';
 import { addEntry } from '../shared/log';
 import { setSection } from '../shared/status';
@@ -41,7 +42,12 @@ function serial<T>(key: string, job: () => Promise<T>): Promise<T> {
   return next;
 }
 
-function fileFor(edit: ProjectEdit): keyof ProjectFiles {
+/** The file an edit changes, relative to the project root. */
+function pathFor(edit: ProjectEdit): string {
+  return edit.kind === 'setDetails' ? '.studio/project.json' : FILE_PATHS[fileFor(edit)];
+}
+
+function fileFor(edit: Exclude<ProjectEdit, { kind: 'setDetails' }>): keyof ProjectFiles {
   switch (edit.kind) {
     case 'setStatusSection':
       return 'status';
@@ -71,6 +77,8 @@ export function commitMessage(edit: ProjectEdit, addedId?: string): string {
       return `Studio: log "${edit.title.trim()}"`;
     case 'writeBrief':
       return 'Studio: edit CLAUDE.md';
+    case 'setDetails':
+      return edit.fields.name ? `Studio: name the project "${edit.fields.name}"` : 'Studio: project details';
   }
 }
 
@@ -84,7 +92,7 @@ function change(text: string | null, edit: ProjectEdit, date: string): { text: s
     const normal = edit.text.replace(/\r\n/g, '\n');
     return { text: eol === '\r\n' ? normal.replace(/\n/g, '\r\n') : normal };
   }
-  if (text === null) throw new EditRefused(`${FILE_PATHS[fileFor(edit)]} is missing. Re-add the project to recreate it.`);
+  if (text === null) throw new EditRefused(`${pathFor(edit)} is missing. Re-add the project to recreate it.`);
   switch (edit.kind) {
     case 'setDone':
       return { text: setDone(text, edit.id, edit.done) };
@@ -98,12 +106,35 @@ function change(text: string | null, edit: ProjectEdit, date: string): { text: s
       return { text: setSection(text, edit.name, edit.body, date) };
     case 'addLogEntry':
       return { text: addEntry(text, { date, title: edit.title, bullets: edit.bullets, source: 'manual' }) };
+    case 'setDetails': {
+      const broken = new EditRefused('.studio/project.json is not valid JSON, so it was left alone. Fix it by hand first.');
+      try {
+        JSON.parse(text);
+      } catch {
+        throw broken;
+      }
+      let out = text;
+      for (const [k, v] of Object.entries(edit.fields)) {
+        if (typeof v !== 'string') continue;
+        const value = v.trim();
+        if (k === 'name' && !value) throw new EditRefused('The project needs a name.');
+        if (k === 'type' && value !== 'game' && value !== 'app') throw new EditRefused('Type is game or app.');
+        if (k === 'color' && !/^#[0-9a-f]{6}$/i.test(value)) throw new EditRefused('Colour must look like #d9b44a.');
+        out = setJsonString(out, k, value);
+      }
+      try {
+        JSON.parse(out);
+      } catch {
+        throw broken;
+      }
+      return { text: out };
+    }
   }
 }
 
 /** Applies one edit to wherever the project lives. `date` is today's date (YYYY-MM-DD). */
 export async function applyEditTo(src: ProjectSource, edit: ProjectEdit, date: string): Promise<EditResult & { changed: boolean }> {
-  const rel = FILE_PATHS[fileFor(edit)];
+  const rel = pathFor(edit);
   let changed = false;
   try {
     await serial(`${src.key}\n${rel}`, async () => {

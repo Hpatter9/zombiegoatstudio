@@ -1,0 +1,287 @@
+// What a project is and how busy it is, read from the repo itself: name, description, tech, icon, recent commits and
+// open pull requests. Works the same for a folder on this PC and a repo on GitHub, through a RepoReader.
+// Plain Node: the icon is shrunk by a function passed in, so this can be tested without Electron.
+
+import { execFile } from 'node:child_process';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import {
+  commitDays,
+  detectDescription,
+  detectName,
+  detectTech,
+  detectType,
+  findGodotProject,
+  iconCandidates,
+  parseGodot,
+  parsePackageJson,
+  titleFromSlug,
+  type RepoFacts,
+} from '../shared/detect';
+import type { ProjectInsight, ProjectJson, RepoCommit, RepoPull } from '../shared/types';
+import type { GitHubClient } from './github';
+
+export interface RepoReader {
+  /** Changes whenever the repo's content does (a commit sha), or null when there is no cheap way to tell. */
+  stamp(): Promise<string | null>;
+  /** File paths relative to the root, with / separators. */
+  list(): Promise<string[]>;
+  read(rel: string): Promise<string | null>;
+  bytes(rel: string): Promise<Buffer | null>;
+  /** The newest commits (up to 100), newest first. */
+  commits(): Promise<RepoCommit[]>;
+  pulls(): Promise<RepoPull[] | null>;
+  /** Open issues not counting pull requests, and the repo's web address, when known. */
+  meta(): Promise<{ openIssues?: number; url?: string; description?: string }>;
+}
+
+/** Turns icon bytes into a small data: URL, or null if it can't. */
+export type IconMaker = (bytes: Buffer, ext: string) => string | null;
+
+const MAX_ICON_BYTES = 3 * 1024 * 1024;
+const WEEK = 7 * 86_400_000;
+
+/** Reads everything the app shows about a repo. Parts that fail are left out, and the first failure is reported. */
+export async function readInsight(reader: RepoReader, project: ProjectJson | null, baseName: string, makeIcon: IconMaker, now = new Date()): Promise<ProjectInsight> {
+  let problem: string | undefined;
+  const soft = async <T>(p: Promise<T>, fallback: T): Promise<T> => {
+    try {
+      return await p;
+    } catch (e) {
+      problem ??= (e as Error).message;
+      return fallback;
+    }
+  };
+
+  const paths = await soft(reader.list(), [] as string[]);
+  const godotPath = findGodotProject(paths);
+  const readmePath = paths.find((p) => /^readme(\.md|\.markdown|\.txt)?$/i.test(p));
+  const [godotText, pkgText, readme] = await Promise.all([
+    godotPath ? soft(reader.read(godotPath), null) : null,
+    paths.includes('package.json') ? soft(reader.read('package.json'), null) : null,
+    readmePath ? soft(reader.read(readmePath), null) : null,
+  ]);
+  const facts: RepoFacts = {
+    godot: godotText ? parseGodot(godotText) : undefined,
+    pkg: pkgText ? parsePackageJson(pkgText) : undefined,
+    readme,
+    paths,
+  };
+
+  // project.json wins once Hunter has named the project; the name made from the folder is only a placeholder.
+  const placeholder = titleFromSlug(baseName);
+  const own = project?.name?.trim();
+  const untouched = !own || own.toLowerCase() === placeholder.toLowerCase();
+  const detected = detectName(facts);
+  const name = untouched && detected ? detected : own || detected || placeholder;
+  const detectedType = detectType(facts);
+  const type = untouched && paths.length ? detectedType : (project?.type ?? detectedType);
+
+  const [commits, pulls, meta] = await Promise.all([soft(reader.commits(), [] as RepoCommit[]), soft(reader.pulls(), null), soft(reader.meta(), {})]);
+
+  let icon: string | undefined;
+  let iconPath: string | undefined;
+  const explicit = typeof project?.icon === 'string' ? project.icon : undefined;
+  const godotDir = godotPath?.includes('/') ? godotPath.slice(0, godotPath.lastIndexOf('/')) : '';
+  for (const rel of iconCandidates(paths, { explicit, godotIcon: facts.godot?.icon, godotDir }).slice(0, 4)) {
+    const bytes = await soft(reader.bytes(rel), null);
+    if (!bytes || bytes.length === 0 || bytes.length > MAX_ICON_BYTES) continue;
+    const url = makeIcon(bytes, rel.slice(rel.lastIndexOf('.') + 1).toLowerCase());
+    if (url) {
+      icon = url;
+      iconPath = rel;
+      break;
+    }
+  }
+
+  const tech = detectTech(facts);
+  return {
+    name,
+    nameFromRepo: !!own && name !== own,
+    type,
+    typeFromRepo: !!project && type !== project.type,
+    description: detectDescription(facts) ?? meta.description,
+    icon,
+    iconPath,
+    tech,
+    version: facts.pkg?.version && facts.pkg.version !== '0.0.0' ? facts.pkg.version : undefined,
+    commits: commits.slice(0, 8).map((c) => ({ ...c, message: c.message.split(/\r?\n/)[0] })),
+    commitDays: commitDays(
+      commits.map((c) => c.date),
+      now,
+    ),
+    commitsWeek: commits.filter((c) => now.getTime() - new Date(c.date).getTime() < WEEK).length,
+    lastCommit: commits[0]?.date || undefined,
+    pulls,
+    openIssues: meta.openIssues !== undefined && pulls ? Math.max(0, meta.openIssues - pulls.length) : undefined,
+    repoUrl: meta.url,
+    problem,
+  };
+}
+
+/** Folders never worth listing when looking for icons and manifests. */
+const SKIP = new Set(['node_modules', '.git', '.godot', '.import', 'dist', 'out', 'build', 'release', '.venv', 'venv', '__pycache__', 'obj', 'bin', '.gradle', 'Library', 'Temp', '.next', 'coverage']);
+
+/** Lists a folder's files a few levels deep, skipping build output and dependencies. */
+export async function listFolder(root: string, maxDepth = 5, maxFiles = 20_000): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (rel: string, depth: number) => {
+    if (out.length >= maxFiles) return;
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = await fs.readdir(path.join(root, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (depth < maxDepth && !SKIP.has(e.name)) await walk(r, depth + 1);
+      } else if (e.isFile()) {
+        out.push(r);
+        if (out.length >= maxFiles) return;
+      }
+    }
+  };
+  await walk('', 0);
+  return out;
+}
+
+/** Commits from `git log` in a folder, newest first. No git, or not a repo: none. */
+export function gitLog(root: string, max = 100): Promise<RepoCommit[]> {
+  return new Promise((resolve) => {
+    execFile(
+      'git',
+      ['-C', root, 'log', '-n', String(max), '--format=%H%x1f%aI%x1f%an%x1f%s'],
+      { timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err) return resolve([]);
+        resolve(
+          stdout
+            .split('\n')
+            .filter(Boolean)
+            .map((l) => {
+              const [sha, date, author, message] = l.split('\x1f');
+              return { sha, date, author, message: message ?? '' };
+            }),
+        );
+      },
+    );
+  });
+}
+
+/** A project folder on this PC. Pull requests come from GitHub when the folder has a GitHub remote. */
+export class FolderReader implements RepoReader {
+  constructor(
+    private readonly root: string,
+    private readonly remote: { owner: string; repo: string } | null,
+    private readonly client: GitHubClient | null,
+  ) {}
+
+  async stamp(): Promise<string | null> {
+    return null;
+  }
+  list(): Promise<string[]> {
+    return listFolder(this.root);
+  }
+  async read(rel: string): Promise<string | null> {
+    return fs.readFile(path.join(this.root, ...rel.split('/')), 'utf8').catch(() => null);
+  }
+  async bytes(rel: string): Promise<Buffer | null> {
+    return fs.readFile(path.join(this.root, ...rel.split('/'))).catch(() => null);
+  }
+  async commits(): Promise<RepoCommit[]> {
+    const list = await gitLog(this.root);
+    const base = this.remote ? `https://github.com/${this.remote.owner}/${this.remote.repo}/commit/` : null;
+    return base ? list.map((c) => ({ ...c, url: base + c.sha })) : list;
+  }
+  async pulls(): Promise<RepoPull[] | null> {
+    if (!this.remote || !this.client) return null;
+    return this.client.openPulls(this.remote.owner, this.remote.repo);
+  }
+  async meta(): Promise<{ openIssues?: number; url?: string; description?: string }> {
+    if (!this.remote) return {};
+    if (!this.client) return { url: `https://github.com/${this.remote.owner}/${this.remote.repo}` };
+    const r = await this.client.repo(this.remote.owner, this.remote.repo);
+    return { openIssues: r.openIssues, url: r.url, description: r.description || undefined };
+  }
+}
+
+/** A repo on GitHub, read at the branch head. The file tree is fetched once per head. */
+export class GitHubReader implements RepoReader {
+  private treeFor: { head: string; files: Map<string, { sha: string; size: number }> } | null = null;
+
+  constructor(
+    private readonly client: GitHubClient,
+    private readonly owner: string,
+    private readonly repo: string,
+    private readonly branch: string,
+    private readonly getHead: () => Promise<string>,
+  ) {}
+
+  stamp(): Promise<string | null> {
+    return this.getHead();
+  }
+
+  private async tree(): Promise<Map<string, { sha: string; size: number }>> {
+    const head = await this.getHead();
+    if (this.treeFor?.head !== head) {
+      const t = await this.client.tree(this.owner, this.repo, head);
+      this.treeFor = { head, files: new Map(t.files.map((f) => [f.path, { sha: f.sha, size: f.size }])) };
+    }
+    return this.treeFor.files;
+  }
+
+  async list(): Promise<string[]> {
+    return [...(await this.tree()).keys()];
+  }
+  async read(rel: string): Promise<string | null> {
+    const b = await this.bytes(rel);
+    return b ? b.toString('utf8') : null;
+  }
+  async bytes(rel: string): Promise<Buffer | null> {
+    const f = (await this.tree()).get(rel);
+    if (!f || f.size > MAX_ICON_BYTES) return null;
+    return this.client.blob(this.owner, this.repo, f.sha);
+  }
+  commits(): Promise<RepoCommit[]> {
+    return this.client.commits(this.owner, this.repo, this.branch);
+  }
+  pulls(): Promise<RepoPull[] | null> {
+    return this.client.openPulls(this.owner, this.repo);
+  }
+  async meta(): Promise<{ openIssues?: number; url?: string; description?: string }> {
+    const r = await this.client.repo(this.owner, this.repo);
+    return { openIssues: r.openIssues, url: r.url, description: r.description || undefined };
+  }
+}
+
+/**
+ * Insights cached per project. An entry is reused while the repo's stamp is unchanged and it is younger than `maxAge`
+ * (pull requests and issues change without a commit, so entries still expire).
+ */
+export class InsightCache {
+  private entries = new Map<string, { stamp: string | null; at: number; value: ProjectInsight }>();
+  private running = new Map<string, Promise<ProjectInsight>>();
+
+  constructor(private readonly maxAge = 3 * 60_000) {}
+
+  async get(key: string, reader: RepoReader, build: () => Promise<ProjectInsight>): Promise<ProjectInsight> {
+    const stamp = await reader.stamp().catch(() => null);
+    const hit = this.entries.get(key);
+    if (hit && hit.stamp === stamp && Date.now() - hit.at < this.maxAge) return hit.value;
+    let run = this.running.get(key);
+    if (!run) {
+      run = build().finally(() => this.running.delete(key));
+      this.running.set(key, run);
+    }
+    const value = await run;
+    this.entries.set(key, { stamp, at: Date.now(), value });
+    return value;
+  }
+
+  /** Forgets a project, so the next read is fresh (after a local file change or an edit to project.json). */
+  drop(key: string): void {
+    this.entries.delete(key);
+  }
+}

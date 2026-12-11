@@ -1,11 +1,11 @@
 // The Electron main process: the window, the settings, and every call that touches the machine.
 
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { CHANNELS, EVENTS } from '../shared/api';
-import type { AppSettings, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectSummary, RegisteredProject, RegisterResult } from '../shared/types';
+import type { AppSettings, ProjectInsight, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectSummary, RegisteredProject, RegisterResult } from '../shared/types';
 import { GitHubClient, GitHubError, parseRepoRef } from './github';
 import { nameFromFolder, PROJECT_COLORS, readSummaryFrom, scaffoldProject, starterFiles } from './project';
 import { applyEditTo, readFilesFrom } from './projectFiles';
@@ -13,7 +13,9 @@ import { GitHubSource, githubKey, LocalSource, type ProjectSource } from './sour
 import { samePath, SettingsStore } from './settings';
 import { TEMPLATES } from './templates';
 import { ProjectWatcher } from './watcher';
-import { claudeActivity, claudeHome, clearCloudCache } from './claudeActivity';
+import { claudeActivity, claudeHome, clearCloudCache, remoteOf } from './claudeActivity';
+import { FolderReader, GitHubReader, InsightCache, readInsight, type RepoReader } from './insight';
+import { readProjectJson } from '../shared/summary';
 import chokidar from 'chokidar';
 import { addToday, moveToday, removeToday, resolveToday, withoutDone, type TodayEntry } from '../shared/today';
 
@@ -23,7 +25,11 @@ if (process.env.ZGS_USER_DATA) app.setPath('userData', process.env.ZGS_USER_DATA
 
 const store = new SettingsStore(app.getPath('userData'));
 let win: BrowserWindow | null = null;
-const watcher = new ProjectWatcher((projectPath) => win?.webContents.send(EVENTS.projectChanged, projectPath));
+const insightCache = new InsightCache();
+const watcher = new ProjectWatcher((projectPath) => {
+  insightCache.drop(projectPath);
+  win?.webContents.send(EVENTS.projectChanged, projectPath);
+});
 // Only folders are watched; GitHub projects are polled (see pollGitHub).
 const watchRegistered = () => watcher.sync(store.get().projects.filter((p) => !p.github).map((p) => p.path));
 const notifyChanged = (key: string) => win?.webContents.send(EVENTS.projectChanged, key);
@@ -79,6 +85,44 @@ async function summaryOf(p: RegisteredProject): Promise<ProjectSummary> {
   const s = await readSummaryFrom(await sourceFor(p), p.github.repo);
   s.github = { ...p.github, url: `https://github.com/${p.github.owner}/${p.github.repo}` };
   return s;
+}
+
+/** A small image for the app from an icon file: PNG and JPEG shrunk to 128 px, SVG and ICO passed through if small. */
+function makeIcon(bytes: Buffer, ext: string): string | null {
+  if (ext === 'svg') return bytes.length < 400_000 ? `data:image/svg+xml;base64,${bytes.toString('base64')}` : null;
+  const img = nativeImage.createFromBuffer(bytes);
+  if (!img.isEmpty()) {
+    const { width, height } = img.getSize();
+    const big = Math.max(width, height) > 128;
+    return (big ? img.resize(width >= height ? { width: 128, quality: 'best' } : { height: 128, quality: 'best' }) : img).toDataURL();
+  }
+  if (ext === 'ico' && bytes.length < 400_000) return `data:image/x-icon;base64,${bytes.toString('base64')}`;
+  return null;
+}
+
+async function readerFor(p: RegisteredProject): Promise<RepoReader | null> {
+  const client = await getClient();
+  if (!p.github) return new FolderReader(p.path, await remoteOf(p.path), client);
+  if (!client) return null;
+  const src = (await sourceFor(p)) as GitHubSource;
+  return new GitHubReader(client, p.github.owner, p.github.repo, p.github.branch, () => src.headSha());
+}
+
+/** What the repo says about one project, cached until it changes. */
+async function insightOf(p: RegisteredProject): Promise<ProjectInsight | null> {
+  const reader = await readerFor(p);
+  if (!reader) return null;
+  const base = p.github ? p.github.repo : path.basename(p.path);
+  return insightCache.get(p.path, reader, async () => {
+    const text = await (await sourceFor(p)).read('.studio/project.json').catch(() => null);
+    let raw: unknown = null;
+    try {
+      raw = text ? JSON.parse(text) : null;
+    } catch {
+      // A broken project.json shows on the card; the repo is still read.
+    }
+    return readInsight(reader, raw ? readProjectJson(raw, nameFromFolder(base)) : null, base, makeIcon);
+  });
 }
 
 /** Asks GitHub whether any GitHub project's branch moved, and reloads the ones that did. */
@@ -226,12 +270,16 @@ function registerIpc(): void {
       return { ok: false, error: 'That folder is registered as an asset library.', created: [] };
     const taken = await takenIds();
     let created: string[];
+    // A new project.json gets the repo's own name and type, not the folder name.
+    const found = await readInsight(new FolderReader(folder, null, null), null, path.basename(folder), () => null).catch(() => null);
     try {
       created = await scaffoldProject(folder, {
         templates: TEMPLATES,
         date: today(),
         color: PROJECT_COLORS[s.projects.length % PROJECT_COLORS.length],
         takenIds: taken,
+        name: found?.name,
+        type: found?.type,
       });
     } catch (e) {
       return { ok: false, error: `Couldn't create the Studio files: ${(e as Error).message}`, created: [] };
@@ -251,6 +299,16 @@ function registerIpc(): void {
   });
 
   ipcMain.handle(CHANNELS.today, () => todayEntries());
+  ipcMain.handle(CHANNELS.insights, async () => {
+    const out: Record<string, ProjectInsight> = {};
+    await Promise.all(
+      store.get().projects.map(async (p) => {
+        const i = await insightOf(p).catch(() => null);
+        if (i) out[p.path] = i;
+      }),
+    );
+    return out;
+  });
   ipcMain.handle(CHANNELS.todayAdd, async (_e, projectPath: string, taskId: string) => {
     const p = registered(projectPath);
     if (!p || typeof taskId !== 'string' || !/^T-\d+$/.test(taskId)) throw new Error('That task is not in a registered project.');
@@ -309,6 +367,7 @@ function registerIpc(): void {
     const p = registered(projectPath);
     if (!p) throw new Error('That project is not registered.');
     const { changed, ...r } = await applyEditTo(await sourceFor(p), edit, today());
+    if (changed && edit.kind === 'setDetails') insightCache.drop(p.path);
     // Folders tell the app through the watcher; a GitHub commit has to be announced here.
     if (changed && p.github) notifyChanged(p.path);
     return r;
@@ -405,7 +464,16 @@ function registerIpc(): void {
           // A broken project.json is left as it is; the card reports it.
         }
       }
-      const files = starterFiles({ templates: TEMPLATES, date: today(), color: PROJECT_COLORS[store.get().projects.length % PROJECT_COLORS.length], takenIds: await takenIds() }, name);
+      let type: ProjectInsight['type'] | undefined;
+      if (!existing) {
+        const reader = new GitHubReader(c, github.owner, github.repo, github.branch, () => src.headSha());
+        const found = await readInsight(reader, null, info.repo, () => null).catch(() => null);
+        if (found) ({ name, type } = found);
+      }
+      const files = starterFiles(
+        { templates: TEMPLATES, date: today(), color: PROJECT_COLORS[store.get().projects.length % PROJECT_COLORS.length], takenIds: await takenIds(), type },
+        name,
+      );
       created = await src.createMissing(files, 'Add Zombie Goat Studio files');
     } catch (e) {
       return { ok: false, error: `Couldn't add the Studio files on GitHub: ${(e as Error).message}`, created: [] };

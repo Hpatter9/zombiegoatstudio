@@ -1,5 +1,5 @@
 import type { AssetLibrary, ProjectSummary } from '@shared/types';
-import { health, HEALTH_LABEL, type View } from '../ui';
+import { health, HEALTH_LABEL, nameOf, ProjectIcon, type View } from '../ui';
 
 interface Props {
   projects: ProjectSummary[];
@@ -58,8 +58,8 @@ export function Sidebar({ projects, libraries, view, onView, onAddProject, onAdd
               onClick={() => onView({ kind: 'project', path: p.path, tab: view.kind === 'project' ? view.tab : 'Overview' })}
               title={`${p.path}\n${HEALTH_LABEL[h]}`}
             >
-              <span className="dot" style={{ background: p.project?.color ?? 'var(--muted)' }} />
-              <span className="label">{p.project?.name ?? p.path}</span>
+              <ProjectIcon p={p} size={20} />
+              <span className="label">{nameOf(p)}</span>
               {!p.found ? (
                 <span className="warn" title={p.problems[0] ?? 'Folder missing'}>
                   !

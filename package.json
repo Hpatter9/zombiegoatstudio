@@ -1,7 +1,7 @@
 {
   "name": "zombie-goat-studio",
   "productName": "Zombie Goat Studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "One screen for every project: status, backlog, Claude Code sessions and the art queue.",
   "main": "out/main/index.js",

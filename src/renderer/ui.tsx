@@ -25,8 +25,62 @@ export function ago(date: string | null, today = todayIso()): string {
   return `${Math.round(d / 30)} months ago`;
 }
 
+/** A local YYYY-MM-DD for an ISO time. */
+export function localDate(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** The project's name: the repo's own when project.json still has the placeholder made from the folder name. */
+export function nameOf(p: ProjectSummary): string {
+  return p.insight?.name ?? p.project?.name ?? p.path;
+}
+
+export function colorOf(p: ProjectSummary | undefined): string {
+  return p?.project?.color ?? 'var(--muted)';
+}
+
+/** The latest day anything happened: a log entry or a commit. */
+export function lastActive(p: ProjectSummary): string | null {
+  const commit = p.insight?.lastCommit ? localDate(p.insight.lastCommit) : null;
+  if (!commit) return p.lastLogDate;
+  if (!p.lastLogDate) return commit;
+  return commit > p.lastLogDate ? commit : p.lastLogDate;
+}
+
 export function health(p: ProjectSummary): Health {
-  return healthOf(p, todayIso());
+  return healthOf({ blocked: p.blocked, lastLogDate: lastActive(p) }, todayIso());
+}
+
+/** The project's icon from its repo, or its initials on its colour. */
+export function ProjectIcon({ p, size = 40 }: { p: ProjectSummary | undefined; size?: number }) {
+  const style = { width: size, height: size, borderRadius: Math.round(size * 0.24), fontSize: Math.round(size * 0.36) };
+  if (p?.insight?.icon) return <img className="project-icon" src={p.insight.icon} alt="" style={style} draggable={false} />;
+  const initials = (p ? nameOf(p) : '?')
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  return (
+    <span className="project-icon initials" style={{ ...style, background: colorOf(p) }}>
+      {initials}
+    </span>
+  );
+}
+
+/** Commits per day as small bars, oldest on the left. */
+export function CommitBars({ days, color, height = 22 }: { days: number[]; color?: string; height?: number }) {
+  const max = Math.max(1, ...days);
+  const total = days.reduce((a, b) => a + b, 0);
+  return (
+    <span className="commit-bars" style={{ height }} title={`${total} commit${total === 1 ? '' : 's'} in the last ${days.length} days`}>
+      {days.map((n, i) => (
+        <span key={i} className={n ? 'on' : ''} style={{ height: n ? `${Math.max(18, (n / max) * 100)}%` : undefined, background: n ? color : undefined }} />
+      ))}
+    </span>
+  );
 }
 
 export const HEALTH_LABEL: Record<Health, string> = {
@@ -38,9 +92,9 @@ export const HEALTH_LABEL: Record<Health, string> = {
 
 export const HEALTH_HINT: Record<Health, string> = {
   blocked: 'STATUS.md lists a blocker.',
-  active: 'Logged in the last 3 days.',
-  quiet: 'Last log 4 to 14 days ago.',
-  stale: 'No log in over two weeks.',
+  active: 'A commit or log entry in the last 3 days.',
+  quiet: 'Last commit or log 4 to 14 days ago.',
+  stale: 'No commit or log in over two weeks.',
 };
 
 export function HealthPill({ h }: { h: Health }) {

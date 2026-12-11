@@ -4,7 +4,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { blockedLine, lastLogDate, nextTask, openArtCount, readProjectJson, recentLog, slugify, statusNowLine, taskCounts } from '../shared/summary';
-import type { ProjectJson, ProjectSummary } from '../shared/types';
+import type { ProjectJson, ProjectSummary, ProjectType } from '../shared/types';
 import { createExclusive, exists } from './fsAtomic';
 import { LocalSource, type ProjectSource } from './source';
 
@@ -30,6 +30,9 @@ export interface ScaffoldOptions {
   color: string;
   /** Project ids already registered, so a new one doesn't clash. */
   takenIds: string[];
+  /** The name and type read from the repo, used for a new project.json instead of the folder name. */
+  name?: string;
+  type?: ProjectType;
 }
 
 export function fill(text: string, vars: Record<string, string>): string {
@@ -54,7 +57,7 @@ function uniqueId(base: string, taken: string[]): string {
 export async function scaffoldProject(root: string, opts: ScaffoldOptions): Promise<string[]> {
   const created: string[] = [];
   const projectPath = path.join(root, '.studio', 'project.json');
-  let name = nameFromFolder(root);
+  let name = opts.name || nameFromFolder(root);
   if (await exists(projectPath)) {
     try {
       name = readProjectJson(JSON.parse(await fs.readFile(projectPath, 'utf8')), name).name;
@@ -65,7 +68,7 @@ export async function scaffoldProject(root: string, opts: ScaffoldOptions): Prom
     const project: ProjectJson = {
       id: uniqueId(slugify(name), opts.takenIds),
       name,
-      type: 'game',
+      type: opts.type ?? 'game',
       color: opts.color,
       assetsDir: '',
       sharedAssetRepos: [],
@@ -163,7 +166,7 @@ export function starterFiles(opts: ScaffoldOptions, name: string): Record<string
   const project: ProjectJson = {
     id: uniqueId(slugify(name), opts.takenIds),
     name,
-    type: 'game',
+    type: opts.type ?? 'game',
     color: opts.color,
     assetsDir: '',
     sharedAssetRepos: [],

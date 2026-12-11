@@ -86,6 +86,57 @@ export interface AppSettings {
   githubToken?: string;
 }
 
+export interface RepoCommit {
+  sha: string;
+  /** First line only. */
+  message: string;
+  /** ISO time. */
+  date: string;
+  author: string;
+  url?: string;
+}
+
+export interface RepoPull {
+  number: number;
+  title: string;
+  url: string;
+  draft: boolean;
+  branch: string;
+}
+
+/** What the app reads from the repo itself, beyond the Studio files. */
+export interface ProjectInsight {
+  /** The name to show: project.json's, unless that is still the one made from the folder or repo name. */
+  name: string;
+  /** True when `name` came from the repo and differs from project.json. */
+  nameFromRepo: boolean;
+  type: ProjectType;
+  typeFromRepo: boolean;
+  description?: string;
+  /** A small image of the project's icon, as a data: URL. */
+  icon?: string;
+  /** Where the icon came from, relative to the repo root. */
+  iconPath?: string;
+  /** Engine and main libraries, like "Godot 4.7", "C#". */
+  tech: string[];
+  version?: string;
+  /** Newest first, at most 8. */
+  commits: RepoCommit[];
+  /** Commits per day for the last 14 days, oldest first. */
+  commitDays: number[];
+  commitsWeek: number;
+  /** Newest commit time (ISO), if any were found. */
+  lastCommit?: string;
+  /** Open pull requests, or null when they can't be read (no GitHub). */
+  pulls: RepoPull[] | null;
+  /** Open issues not counting pull requests, when known. */
+  openIssues?: number;
+  /** A link to the repo or the README on GitHub, when there is one. */
+  repoUrl?: string;
+  /** Set when part of the repo could not be read. */
+  problem?: string;
+}
+
 /** What a home card shows for one project. */
 export interface ProjectSummary {
   path: string;
@@ -106,6 +157,8 @@ export interface ProjectSummary {
   recentLog: { date: string; title: string }[];
   openArt: number;
   runningSession: boolean;
+  /** Read from the repo separately (it is slower); filled in by the window. */
+  insight?: ProjectInsight;
 }
 
 export interface RegisterResult {
@@ -137,7 +190,9 @@ export type ProjectEdit =
   | { kind: 'setStatusSection'; name: string; body: string }
   | { kind: 'addLogEntry'; title: string; bullets: string[] }
   /** Replaces CLAUDE.md whole. `base` is the text the edit started from; it is refused if the file changed since. */
-  | { kind: 'writeBrief'; base: string | null; text: string };
+  | { kind: 'writeBrief'; base: string | null; text: string }
+  /** Sets fields in .studio/project.json, changing only their lines. `icon` is a path in the repo. */
+  | { kind: 'setDetails'; fields: { name?: string; type?: ProjectType; color?: string; icon?: string } };
 
 export interface EditResult {
   ok: boolean;

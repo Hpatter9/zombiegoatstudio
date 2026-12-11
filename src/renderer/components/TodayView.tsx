@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { parseBacklog, type Task } from '@shared/backlog';
 import type { TodayEntry } from '@shared/today';
 import type { ProjectSummary } from '@shared/types';
-import { ago, Progress, todayIso, type Tab } from '../ui';
+import { ago, colorOf, nameOf, ProjectIcon, Progress, todayIso, type Tab } from '../ui';
 
 interface Props {
   projects: ProjectSummary[];
@@ -88,8 +88,8 @@ export function TodayView({ projects, entries, onChange, onOpen, onNotice }: Pro
           <div className="today-list">
             {entries.map((e, i) => {
               const p = byPath.get(e.projectPath);
-              const name = p?.project?.name ?? e.projectPath;
-              const color = p?.project?.color ?? 'var(--muted)';
+              const name = p ? nameOf(p) : e.projectPath;
+              const color = colorOf(p);
               const picked = e.addedAt.slice(0, 10);
               const older = picked < todayIso();
               return (
@@ -117,7 +117,7 @@ export function TodayView({ projects, entries, onChange, onOpen, onNotice }: Pro
                     </div>
                     <div className="today-meta muted small">
                       <button className="project-chip" onClick={() => onOpen(e.projectPath, 'Backlog', e.taskId)} title="Open this task in its backlog">
-                        <span className="dot" style={{ background: color }} />
+                        <ProjectIcon p={p} size={16} />
                         {name}
                       </button>
                       {e.task && <span>in {e.task.group || 'Backlog'}</span>}
@@ -215,7 +215,7 @@ function TodayPicker({ projects, entries, onChange, onClose, onNotice }: Omit<Pr
               <option value="all">All projects</option>
               {live.map((p) => (
                 <option key={p.path} value={p.path}>
-                  {p.project?.name ?? p.path}
+                  {nameOf(p)}
                 </option>
               ))}
             </select>
@@ -225,14 +225,14 @@ function TodayPicker({ projects, entries, onChange, onClose, onNotice }: Omit<Pr
               .filter((p) => only === 'all' || p.path === only)
               .map((p) => {
                 const t = tasks[p.path];
-                const color = p.project?.color ?? 'var(--muted)';
+
                 const shown = Array.isArray(t) ? t.filter((x) => !q || `${x.id} ${x.title} ${x.tags.join(' ')}`.toLowerCase().includes(q)) : [];
                 if (Array.isArray(t) && q && shown.length === 0) return null;
                 return (
                   <section key={p.path} className="picker-project">
                     <h3>
-                      <span className="dot" style={{ background: color }} />
-                      {p.project?.name ?? p.path}
+                      <ProjectIcon p={p} size={20} />
+                      {nameOf(p)}
                     </h3>
                     {t === undefined && <p className="muted small">Reading the backlog…</p>}
                     {typeof t === 'string' && <p className="bad-text small">{t}</p>}

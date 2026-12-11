@@ -2,7 +2,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 import http from 'node:http';
 
-const blobSha = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
+// File values may be strings or Buffers (for images).
+const blobSha = (text) => {
+  const b = Buffer.isBuffer(text) ? text : Buffer.from(text);
+  return createHash('sha1').update(Buffer.concat([Buffer.from(`blob ${b.length}\0`), b])).digest('hex');
+};
 
 /**
  * repos: { 'owner/name': { branch: 'main', files: { 'path': 'text' }, private?: bool } }
@@ -15,7 +19,11 @@ export async function startFakeGitHub(repos, { token = 'test-token', login = 'hu
     const sha = randomBytes(20).toString('hex');
     // extraBranches: { 'claude/x': { message, date } } for branches other than the main one; pulls: [{ number, title, branch, draft }]
     state.repos[full] = { branch: r.branch ?? 'main', private: !!r.private, head: sha, files: { ...r.files }, extraBranches: r.extraBranches ?? {}, pulls: r.pulls ?? [] };
-    commitsByRepo[full] = [{ sha, message: 'initial', files: { ...r.files } }];
+    commitsByRepo[full] = [{ sha, message: r.message ?? 'initial', author: r.author, date: r.date ?? '2026-12-01T10:00:00Z', files: { ...r.files } }];
+    // history: [{ message, date, author }] older commits shown by the commits list, newest first.
+    state.repos[full].history = r.history ?? [];
+    state.repos[full].openIssues = r.openIssues ?? 0;
+    state.repos[full].description = r.description ?? '';
   }
   const trees = {};
   const pending = {};
@@ -60,12 +68,30 @@ export async function startFakeGitHub(repos, { token = 'test-token', login = 'hu
       const sha = randomBytes(20).toString('hex');
       repo.head = sha;
       repo.files = files;
-      commitsByRepo[key].push({ sha, message, files: { ...files } });
+      commitsByRepo[key].push({ sha, message, date: new Date().toISOString(), files: { ...files } });
       return sha;
     };
 
     if (rest.length === 0 && req.method === 'GET')
-      return send(res, 200, { full_name: key, name: key.split('/')[1], owner: { login: key.split('/')[0] }, default_branch: repo.branch, private: repo.private, html_url: `https://github.com/${key}` });
+      return send(res, 200, { full_name: key, name: key.split('/')[1], owner: { login: key.split('/')[0] }, default_branch: repo.branch, private: repo.private, html_url: `https://github.com/${key}`, open_issues_count: repo.openIssues, description: repo.description });
+
+    if (rest[0] === 'git' && rest[1] === 'trees' && req.method === 'GET') {
+      const c = commitsByRepo[key].find((x) => x.sha === rest[2]);
+      if (!c) return send(res, 404, { message: 'Not Found' });
+      state.treeLookups = (state.treeLookups ?? 0) + 1;
+      return send(res, 200, { truncated: false, tree: Object.entries(c.files).map(([p, t]) => ({ path: p, type: 'blob', sha: blobSha(t), size: Buffer.byteLength(t) })) });
+    }
+    if (rest[0] === 'git' && rest[1] === 'blobs' && req.method === 'GET') {
+      const text = Object.values(repo.files).find((t) => blobSha(t) === rest[2]);
+      if (text === undefined) return send(res, 404, { message: 'Not Found' });
+      return send(res, 200, { encoding: 'base64', content: Buffer.from(text).toString('base64') });
+    }
+    if (rest[0] === 'commits' && rest.length === 1 && req.method === 'GET') {
+      const since = url.searchParams.get('since') ?? '';
+      const own = [...commitsByRepo[key]].reverse().map((c) => ({ sha: c.sha, message: c.message, date: c.date ?? new Date().toISOString(), author: c.author ?? 'Hunter' }));
+      const all = [...own, ...repo.history.map((h, i) => ({ sha: 'h' + i, ...h }))].filter((c) => !since || c.date >= since);
+      return send(res, 200, all.map((c) => ({ sha: c.sha, html_url: `https://github.com/${key}/commit/${c.sha}`, commit: { message: c.message, author: { name: c.author ?? 'Hunter', date: c.date }, committer: { date: c.date } } })));
+    }
 
     if (rest[0] === 'git' && rest[1] === 'matching-refs' && rest[2] === 'heads' && req.method === 'GET') {
       const prefix = rest.slice(3).join('/');
@@ -134,7 +160,7 @@ export async function startFakeGitHub(repos, { token = 'test-token', login = 'hu
       if (!p || p.parent !== repo.head) return send(res, 422, { message: 'Update is not a fast forward' });
       repo.head = body.sha;
       repo.files = p.files;
-      commitsByRepo[key].push({ sha: body.sha, message: p.message, files: { ...p.files } });
+      commitsByRepo[key].push({ sha: body.sha, message: p.message, date: new Date().toISOString(), files: { ...p.files } });
       return send(res, 200, { object: { sha: body.sha } });
     }
     return send(res, 404, { message: 'Not Found' });

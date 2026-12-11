@@ -3,6 +3,7 @@
 
 import type { ProjectClaude } from './claude';
 import type { TodayEntry } from './today';
+import type { ProjectInsight } from './types';
 import type { AssetLibrary, EditResult, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectFiles, ProjectSummary, RegisterResult } from './types';
 
 export interface StudioApi {
@@ -34,6 +35,8 @@ export interface StudioApi {
   claudeActivity(): Promise<Record<string, ProjectClaude>>;
   /** Called when a local Claude Code session log changes. Returns a function that stops listening. */
   onClaudeChanged(listener: () => void): () => void;
+  /** What each project's repo says about it (real name, icon, tech, commits, pull requests), keyed by project path. */
+  insights(): Promise<Record<string, ProjectInsight>>;
   /** The Today list, each task read from its project's backlog. */
   today(): Promise<TodayEntry[]>;
   /** Adds a backlog task to Today (once). Each Today call gives back the list as it now is. */
@@ -72,6 +75,7 @@ export const CHANNELS = {
   githubListRepos: 'github:listRepos',
   addGithubProject: 'github:addProject',
   claudeActivity: 'claude:activity',
+  insights: 'projects:insights',
   today: 'today:list',
   todayAdd: 'today:add',
   todayRemove: 'today:remove',

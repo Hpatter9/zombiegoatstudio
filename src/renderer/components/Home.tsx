@@ -3,7 +3,8 @@ import type { Health } from '@shared/summary';
 import type { ProjectSummary } from '@shared/types';
 import type { ProjectClaude } from '@shared/claude';
 import type { TodayEntry } from '@shared/today';
-import { ago, agoTime, ClaudeBadge, health, HealthPill, Progress, type Tab } from '../ui';
+import { isTemplateNow } from '@shared/detect';
+import { ago, agoTime, ClaudeBadge, colorOf, CommitBars, health, HealthPill, lastActive, nameOf, ProjectIcon, Progress, type Tab } from '../ui';
 import { working } from './ProjectPage';
 
 interface Props {
@@ -40,6 +41,7 @@ export function Home({ projects, claude, today, onOpen, onToday, onAdd }: Props)
       blocked: hs.filter((h) => h === 'blocked').length,
       stale: hs.filter((h) => h === 'stale').length,
       active: hs.filter((h) => h === 'active').length,
+      commits: list.reduce((n, p) => n + (p.insight?.commitsWeek ?? 0), 0),
     };
   }, [projects]);
 
@@ -50,18 +52,22 @@ export function Home({ projects, claude, today, onOpen, onToday, onAdd }: Props)
       return health(p) === filter;
     });
     const by: Record<Sort, (a: ProjectSummary, b: ProjectSummary) => number> = {
-      attention: (a, b) => rank(a) - rank(b) || (a.lastLogDate ?? '').localeCompare(b.lastLogDate ?? ''),
-      recent: (a, b) => (b.lastLogDate ?? '').localeCompare(a.lastLogDate ?? ''),
-      name: (a, b) => (a.project?.name ?? '').localeCompare(b.project?.name ?? ''),
+      attention: (a, b) => rank(a) - rank(b) || (lastActive(b) ?? '').localeCompare(lastActive(a) ?? ''),
+      recent: (a, b) => (lastActive(b) ?? '').localeCompare(lastActive(a) ?? ''),
+      name: (a, b) => nameOf(a).localeCompare(nameOf(b)),
     };
     return [...list].sort(by[sort]);
   }, [projects, filter, sort]);
 
+  // Commits and log entries from every project, newest first. Log entries have only a date, so they sort at noon.
   const activity = useMemo(
     () =>
       (projects ?? [])
-        .flatMap((p) => p.recentLog.map((e) => ({ ...e, p })))
-        .sort((a, b) => b.date.localeCompare(a.date))
+        .flatMap((p) => [
+          ...p.recentLog.map((e) => ({ kind: 'log' as const, title: e.title, date: e.date, at: new Date(`${e.date}T12:00:00`).getTime(), p })),
+          ...(p.insight?.commits ?? []).slice(0, 5).map((c) => ({ kind: 'commit' as const, title: c.message, date: c.date, at: Date.parse(c.date), p })),
+        ])
+        .sort((a, b) => b.at - a.at)
         .slice(0, 12),
     [projects],
   );
@@ -121,6 +127,7 @@ export function Home({ projects, claude, today, onOpen, onToday, onAdd }: Props)
               sub={today?.length ? `${today.filter((e) => e.task?.done).length} of ${today.length} done` : 'nothing picked yet'}
               onClick={onToday}
             />
+            <Stat label="Commits this week" value={stats.commits} sub="across every repo" />
             <Stat label="Open tasks" value={stats.open} sub="across every backlog" />
             <Stat
               label="Ready for review"
@@ -139,7 +146,7 @@ export function Home({ projects, claude, today, onOpen, onToday, onAdd }: Props)
             <Stat
               label="Stale"
               value={stats.stale}
-              sub="no log in 2 weeks"
+              sub="nothing in 2 weeks"
               tone={stats.stale ? 'warn' : undefined}
               on={filter === 'stale'}
               onClick={() => setFilter(filter === 'stale' ? 'all' : 'stale')}
@@ -193,8 +200,8 @@ export function Home({ projects, claude, today, onOpen, onToday, onAdd }: Props)
                     const p = projects.find((x) => x.path === e.projectPath);
                     return (
                       <li key={`${e.projectPath}:${e.taskId}`} className={e.task?.done ? 'done' : ''}>
-                        <button className="home-today-item" onClick={() => onOpen(e.projectPath, 'Backlog', e.taskId)} title={p?.project?.name}>
-                          <span className="dot" style={{ background: p?.project?.color ?? 'var(--muted)' }} />
+                        <button className="home-today-item" onClick={() => onOpen(e.projectPath, 'Backlog', e.taskId)} title={p ? nameOf(p) : undefined}>
+                          <ProjectIcon p={p} size={16} />
                           <span className="ellipsis">{e.task?.title ?? e.taskId}</span>
                           {e.task?.done && <span className="muted small">✓</span>}
                         </button>
@@ -226,7 +233,7 @@ export function Home({ projects, claude, today, onOpen, onToday, onAdd }: Props)
                         </span>
                         <span className="timeline-title">{r.title}</span>
                         <span className="muted small ellipsis">
-                          <span className="dot inline" style={{ background: r.p.project?.color }} /> {r.p.project?.name}
+                          {nameOf(r.p)}
                           {r.detail ? ` · ${r.detail}` : ''}
                         </span>
                       </button>
@@ -236,17 +243,17 @@ export function Home({ projects, claude, today, onOpen, onToday, onAdd }: Props)
               )}
               <h2 className="label-head activity-second">Recent activity</h2>
               {activity.length === 0 ? (
-                <p className="muted small">Log entries from every project show up here.</p>
+                <p className="muted small">Commits and log entries from every project show up here.</p>
               ) : (
                 <ol className="timeline">
                   {activity.map((a, i) => (
                     <li key={i}>
-                      <button className="timeline-item" onClick={() => onOpen(a.p.path, 'Log')}>
-                        <span className="timeline-dot" style={{ background: a.p.project?.color }} />
+                      <button className="timeline-item" onClick={() => onOpen(a.p.path, a.kind === 'log' ? 'Log' : 'Overview')}>
+                        <ProjectIcon p={a.p} size={20} />
                         <span className="timeline-body">
                           <span className="timeline-title">{a.title || 'Untitled entry'}</span>
                           <span className="muted small">
-                            {a.p.project?.name} · {ago(a.date)}
+                            {nameOf(a.p)} · {a.kind === 'log' ? `log · ${ago(a.date)}` : `commit · ${agoTime(a.date)}`}
                           </span>
                         </span>
                       </button>
@@ -287,16 +294,13 @@ function Stat(props: { label: string; value: number; sub?: string; tone?: 'bad' 
 }
 
 function Card({ p, claudeWorking, onOpen }: { p: ProjectSummary; claudeWorking: number; onOpen(tab?: Tab): void }) {
-  const color = p.project?.color ?? 'var(--muted)';
+  const color = colorOf(p);
   const h = health(p);
+  const i = p.insight;
   const total = p.tasks.open + p.tasks.done;
-  const initials = (p.project?.name ?? '?')
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const written = !isTemplateNow(p.nowLine);
   const stop = (e: React.MouseEvent) => e.stopPropagation();
+  const pulls = i?.pulls?.length ?? 0;
   return (
     <div
       className={`card health-${h}`}
@@ -313,13 +317,17 @@ function Card({ p, claudeWorking, onOpen }: { p: ProjectSummary; claudeWorking: 
     >
       <div className="card-band" />
       <div className="card-head">
-        <span className="avatar" style={{ background: color }}>
-          {initials}
-        </span>
+        <ProjectIcon p={p} size={46} />
         <div className="card-title">
-          <span className="card-name">{p.project?.name ?? p.path}</span>
-          <span className="muted small">
-            {p.github ? '🐙 GitHub' : (p.project?.type ?? 'project')} · last log {ago(p.lastLogDate)}
+          <span className="card-name">{nameOf(p)}</span>
+          <span className="card-meta">
+            <span className="type-tag">{i?.type ?? p.project?.type ?? 'project'}</span>
+            {i?.tech.slice(0, 3).map((t) => (
+              <span key={t} className="tech">
+                {t}
+              </span>
+            ))}
+            {i?.version && <span className="tech">v{i.version}</span>}
           </span>
         </div>
         {p.found && <HealthPill h={h} />}
@@ -328,12 +336,40 @@ function Card({ p, claudeWorking, onOpen }: { p: ProjectSummary; claudeWorking: 
         <div className="card-problem">{p.problems[0] ?? `The folder is missing: ${p.path}`}</div>
       ) : (
         <>
-          <div className="card-now">{p.nowLine ?? <span className="muted">Nothing under Now in STATUS.md.</span>}</div>
+          {written ? (
+            <div className="card-now" title="Now, from STATUS.md">
+              {p.nowLine}
+            </div>
+          ) : i?.description ? (
+            <div className="card-desc" title={i.description}>
+              {i.description}
+            </div>
+          ) : (
+            <div className="card-desc muted">No status written yet.</div>
+          )}
           {p.blocked && (
             <div className="card-blocked" title={p.blocked}>
               ⛔ {p.blocked}
             </div>
           )}
+          <div className="card-pulse">
+            {i ? <CommitBars days={i.commitDays} color={color} /> : <span className="commit-bars" />}
+            <div className="card-pulse-text">
+              {i?.commits[0] ? (
+                <>
+                  <span className="pulse-line ellipsis" title={i.commits[0].message}>
+                    {i.commits[0].message}
+                  </span>
+                  <span className="muted small">
+                    {agoTime(i.commits[0].date)}
+                    {i.commitsWeek > 0 ? ` · ${i.commitsWeek >= 100 ? '100+' : i.commitsWeek} commit${i.commitsWeek === 1 ? '' : 's'} this week` : ' · quiet this week'}
+                  </span>
+                </>
+              ) : (
+                <span className="muted small">{i ? 'No commits found' : 'Reading the repo…'}</span>
+              )}
+            </div>
+          </div>
           <button
             className="card-next"
             onClick={(e) => {
@@ -349,13 +385,19 @@ function Card({ p, claudeWorking, onOpen }: { p: ProjectSummary; claudeWorking: 
                 <span className="ellipsis">{p.nextTask.title}</span>
               </>
             ) : (
-              <span className="muted">No open tasks in Now or Next</span>
+              <span className="muted">No tasks yet. Add some on the Backlog tab.</span>
             )}
           </button>
-          <Progress done={p.tasks.done} total={total} color={color} />
           <div className="card-chips">
-            <span className="chip">{p.tasks.open} open</span>
+            {total > 0 && <Progress done={p.tasks.done} total={total} color={color} />}
+            {p.tasks.open > 0 && <span className="chip">{p.tasks.open} open</span>}
             {p.tasks.review > 0 && <span className="chip live">{p.tasks.review} to review</span>}
+            {pulls > 0 && (
+              <span className="chip pr" title={i!.pulls!.map((x) => `#${x.number} ${x.title}`).join('\n')}>
+                ⇅ {pulls} PR{pulls === 1 ? '' : 's'}
+              </span>
+            )}
+            {!!i?.openIssues && <span className="chip">{i.openIssues} issue{i.openIssues === 1 ? '' : 's'}</span>}
             {p.openArt > 0 && <span className="chip art">🎨 {p.openArt} art</span>}
             {claudeWorking > 0 && (
               <button

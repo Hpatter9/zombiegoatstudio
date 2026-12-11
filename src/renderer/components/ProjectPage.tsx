@@ -7,7 +7,8 @@ import { BriefTab } from './BriefTab';
 import { ClaudeTab } from './ClaudeTab';
 import type { ProjectClaude } from '@shared/claude';
 import type { TodayEntry } from '@shared/today';
-import { ago, health, HealthPill, Progress, TABS, type Tab } from '../ui';
+import { ago, agoTime, colorOf, CommitBars, health, HealthPill, nameOf, ProjectIcon, Progress, TABS, type Tab } from '../ui';
+import { DetailsDialog } from './DetailsDialog';
 
 /** Applies an edit and reports whether it worked. Problems are shown as a notice. */
 export type EditFn = (edit: ProjectEdit) => Promise<boolean>;
@@ -26,6 +27,7 @@ interface Props {
 
 export function ProjectPage({ summary, claude, tab, focusTask, today, onToggleToday, onTab: setTab, onRemove, onNotice }: Props) {
   const [files, setFiles] = useState<ProjectFiles | null>(null);
+  const [editing, setEditing] = useState(false);
   const root = summary.path;
 
   const reload = useCallback(async () => {
@@ -55,50 +57,85 @@ export function ProjectPage({ summary, claude, tab, focusTask, today, onToggleTo
   );
 
   const p = summary.project;
-  const color = p?.color ?? 'var(--muted)';
+  const color = colorOf(summary);
   const t = summary.tasks;
+  const i = summary.insight;
+  const pullsUrl = summary.github ? `${summary.github.url}/pulls` : i?.repoUrl ? `${i.repoUrl}/pulls` : undefined;
   return (
     <div className="page project" style={{ ['--accent' as string]: color }}>
       <div className="project-hero">
         <header className="page-head">
-          <span className="avatar big" style={{ background: color }}>
-            {(p?.name ?? '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
-          </span>
+          <ProjectIcon p={summary} size={64} />
           <div className="hero-title">
-            <h1>{p?.name ?? summary.path}</h1>
-            <div className="path muted" title={summary.path}>
-              {p?.type ?? 'project'} ·{' '}
-              {summary.github ? (
-                <>
-                  🐙 {summary.github.owner}/{summary.github.repo} · branch {summary.github.branch}
-                </>
-              ) : (
-                summary.path
-              )}
+            <div className="hero-name">
+              <h1>{nameOf(summary)}</h1>
+              {summary.found && <HealthPill h={health(summary)} />}
+            </div>
+            {i?.description && (
+              <p className="hero-desc" title={i.description}>
+                {i.description}
+              </p>
+            )}
+            <div className="card-meta hero-meta">
+              <span className="type-tag">{i?.type ?? p?.type ?? 'project'}</span>
+              {i?.tech.map((x) => (
+                <span key={x} className="tech">
+                  {x}
+                </span>
+              ))}
+              {i?.version && <span className="tech">v{i.version}</span>}
+              <span className="muted small path" title={summary.path}>
+                {summary.github ? `${summary.github.owner}/${summary.github.repo} · ${summary.github.branch}` : summary.path}
+              </span>
             </div>
           </div>
-          {summary.found && <HealthPill h={health(summary)} />}
-          <div className="spacer" />
-          {p?.links
-            .filter((l) => !summary.github || l.url.replace(/\/+$/, '').toLowerCase() !== summary.github.url.toLowerCase())
-            .map((l) => (
-            <a key={l.url} className="button-link" href={l.url} target="_blank" rel="noreferrer">
-              {l.label} ↗
-            </a>
-          ))}
-          {summary.github ? (
-            <a className="button-link" href={summary.github.url} target="_blank" rel="noreferrer">
-              Open on GitHub ↗
-            </a>
-          ) : (
-            <button onClick={() => void window.studio.openFolder(summary.path)} disabled={!summary.found}>
-              Open folder
+          <div className="hero-actions">
+            {p?.links
+              .filter((l) => !summary.github || l.url.replace(/\/+$/, '').toLowerCase() !== summary.github.url.toLowerCase())
+              .map((l) => (
+                <a key={l.url} className="button-link" href={l.url} target="_blank" rel="noreferrer">
+                  {l.label} ↗
+                </a>
+              ))}
+            {summary.github ? (
+              <a className="button-link" href={summary.github.url} target="_blank" rel="noreferrer">
+                Open on GitHub ↗
+              </a>
+            ) : (
+              <>
+                {i?.repoUrl && (
+                  <a className="button-link" href={i.repoUrl} target="_blank" rel="noreferrer">
+                    GitHub ↗
+                  </a>
+                )}
+                <button onClick={() => void window.studio.openFolder(summary.path)} disabled={!summary.found}>
+                  Open folder
+                </button>
+              </>
+            )}
+            <button onClick={() => setEditing(true)} disabled={!summary.found}>
+              Edit details
             </button>
-          )}
-          <button className="danger" onClick={onRemove} title="Forget this project. Its files are not touched.">
-            Remove
-          </button>
+            <button className="danger" onClick={onRemove} title="Forget this project. Its files are not touched.">
+              Remove
+            </button>
+          </div>
         </header>
+        {i && p && (i.nameFromRepo || i.typeFromRepo) && summary.found && (
+          <div className="repo-note">
+            <span>
+              Showing <strong>{i.name}</strong>
+              {i.typeFromRepo ? ` (${i.type})` : ''}, read from the repo. Its project.json still says “{p.name}”
+              {i.typeFromRepo ? ` (${p.type})` : ''}.
+            </span>
+            <button
+              className="primary small-btn"
+              onClick={() => void edit({ kind: 'setDetails', fields: { ...(i.nameFromRepo ? { name: i.name } : {}), ...(i.typeFromRepo ? { type: i.type } : {}) } })}
+            >
+              Save to project.json
+            </button>
+          </div>
+        )}
         {summary.found && (
           <div className="hero-stats">
             <div className="hero-stat wide">
@@ -106,28 +143,39 @@ export function ProjectPage({ summary, claude, tab, focusTask, today, onToggleTo
               <Progress done={t.done} total={t.open + t.done} color={color} />
             </div>
             <button className="hero-stat" onClick={() => setTab('Backlog')}>
-              <span className="label-mini">Open</span>
+              <span className="label-mini">Open tasks</span>
               <span className="hero-num">{t.open}</span>
-            </button>
-            <button className="hero-stat" onClick={() => setTab('Backlog')}>
-              <span className="label-mini">In Now</span>
-              <span className="hero-num">{t.now}</span>
             </button>
             <button className={`hero-stat${t.review ? ' live' : ''}`} onClick={() => setTab('Backlog')}>
               <span className="label-mini">To review</span>
               <span className="hero-num">{t.review}</span>
             </button>
-            <button className="hero-stat" onClick={() => setTab('Log')}>
-              <span className="label-mini">Last log</span>
-              <span className="hero-num small-num">{ago(summary.lastLogDate)}</span>
+            <button className="hero-stat wide-ish" onClick={() => setTab('Overview')} title="Commits per day, last 14 days">
+              <span className="label-mini">Commits this week</span>
+              <span className="hero-pulse">
+                <span className="hero-num">{i ? (i.commitsWeek >= 100 ? '100+' : i.commitsWeek) : '…'}</span>
+                {i && <CommitBars days={i.commitDays} color={color} height={26} />}
+              </span>
             </button>
-            <button className="hero-stat" onClick={() => setTab('Art')}>
-              <span className="label-mini">Open art</span>
-              <span className="hero-num">{summary.openArt}</span>
+            <button className="hero-stat" onClick={() => setTab('Overview')}>
+              <span className="label-mini">Last commit</span>
+              <span className="hero-num small-num">{i?.lastCommit ? agoTime(i.lastCommit) : i ? 'none' : '…'}</span>
             </button>
+            {pullsUrl && i?.pulls ? (
+              <a className={`hero-stat${i.pulls.length ? ' live' : ''}`} href={pullsUrl} target="_blank" rel="noreferrer">
+                <span className="label-mini">Open PRs ↗</span>
+                <span className="hero-num">{i.pulls.length}</span>
+              </a>
+            ) : (
+              <button className="hero-stat" onClick={() => setTab('Log')}>
+                <span className="label-mini">Last log</span>
+                <span className="hero-num small-num">{ago(summary.lastLogDate)}</span>
+              </button>
+            )}
           </div>
         )}
       </div>
+      {editing && <DetailsDialog summary={summary} edit={edit} onClose={() => setEditing(false)} />}
       {summary.problems.length > 0 && <div className="card-problem page-problem">{summary.problems.join(' ')}</div>}
       <div className="tabs" role="tablist">
         {TABS.map((name) => (
@@ -150,7 +198,7 @@ export function ProjectPage({ summary, claude, tab, focusTask, today, onToggleTo
           <p className="muted">{summary.github ? "The repo can't be reached right now, so there is nothing to show." : 'The folder is missing, so there is nothing to show.'}</p>
         ) : files === null ? null : (
           <>
-            {tab === 'Overview' && <OverviewTab files={files} edit={edit} onOpenLog={() => setTab('Log')} />}
+            {tab === 'Overview' && <OverviewTab files={files} summary={summary} edit={edit} onTab={setTab} />}
             {tab === 'Backlog' && (
               <BacklogTab
                 text={files.backlog}

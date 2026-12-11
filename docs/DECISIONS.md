@@ -107,3 +107,25 @@ main screens and live in the Keyboard shortcuts list.
 
 `package.json` `version` goes up with every update (minor for a feature, patch for a fix). It is built into the
 renderer as `__APP_VERSION__`, shown under the app name in the sidebar, and names the Windows zip.
+
+## Reading the repo itself
+
+The Studio files say where a project stands; the repo says what it is and how busy it is. Both are shown.
+
+- **Name:** project.json's name wins once it has been changed. While it is still the placeholder made from the
+  folder or repo name ("Chronos godot"), the app shows the repo's own name: `config/name` in project.godot, then
+  `productName`/`displayName` in package.json, then the README's first heading. The project page offers to save it
+  into project.json (one line, or one commit). New projects get the detected name and type when registered.
+- **Type:** game if there is a project.godot or a game library (PixiJS, Phaser, three.js); otherwise app. Shown in
+  place of project.json's type only while the name is still the placeholder.
+- **Icon:** project.json `icon` (a repo path) if set, then project.godot's `config/icon`, then files named like
+  icon/logo/app-icon/favicon, preferring shallow PNG/SVG and skipping samples, notes, references, tests, build output
+  and dependencies. PNG and JPEG are shrunk to 128 px in the main process; SVG and ICO are passed through if small.
+- **Activity:** the newest 100 commits (GitHub commits API, or `git log` for a folder), drawn as 14 days of bars.
+  Open pull requests and issues come from GitHub (for a folder, through its GitHub remote).
+- **Health** uses the latest of the last commit and the last log entry.
+- **Cost:** a GitHub repo is read again only when its branch head moves (the file tree is one call per head), and
+  at most every 3 minutes otherwise, for pull requests. A folder is read again when its Studio files change, or every
+  3 minutes.
+- **Template status:** the starter Now line ("Registered with Zombie Goat Studio…") counts as not written: cards show
+  the repo's description instead, and the Overview asks for a real one.

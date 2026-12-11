@@ -103,6 +103,12 @@ export class GitHubSource implements ProjectSource {
     return moved;
   }
 
+  /** The branch head commit (checked at most every 20 s). */
+  async headSha(): Promise<string> {
+    await this.refresh();
+    return this.cache.head!;
+  }
+
   async check(): Promise<string | null> {
     if (!this.client) return 'GitHub is not connected.';
     try {

@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectSummary } from '@shared/types';
-import { Kbd, TABS, type View } from '../ui';
+import { Kbd, nameOf, TABS, type View } from '../ui';
 
 export interface Command {
   id: string;
   label: string;
   hint?: string;
   color?: string;
+  icon?: string;
   run(): void;
 }
 
@@ -20,11 +21,12 @@ export function buildCommands(projects: ProjectSummary[], go: (v: View) => void,
     { id: 'art', label: 'Art queue', hint: 'Screen', run: () => go({ kind: 'art' }) },
   ];
   for (const p of projects) {
-    const name = p.project?.name ?? p.path;
+    const name = nameOf(p);
     const color = p.project?.color;
-    out.push({ id: `p:${p.path}`, label: name, hint: 'Project', color, run: () => go({ kind: 'project', path: p.path, tab: 'Overview' }) });
+    const icon = p.insight?.icon;
+    out.push({ id: `p:${p.path}`, label: name, hint: 'Project', color, icon, run: () => go({ kind: 'project', path: p.path, tab: 'Overview' }) });
     for (const tab of TABS.filter((t) => t !== 'Overview'))
-      out.push({ id: `p:${p.path}:${tab}`, label: `${name} › ${tab}`, hint: 'Project tab', color, run: () => go({ kind: 'project', path: p.path, tab }) });
+      out.push({ id: `p:${p.path}:${tab}`, label: `${name} › ${tab}`, hint: 'Project tab', color, icon, run: () => go({ kind: 'project', path: p.path, tab }) });
   }
   out.push(
     { id: 'add-project', label: 'Add project…', hint: 'Action', run: actions.addProject },
@@ -107,7 +109,7 @@ export function CommandPalette({ commands, onClose }: { commands: Command[]; onC
           {results.length === 0 && <div className="muted palette-empty">Nothing matches.</div>}
           {results.map((c, i) => (
             <button key={c.id} className={`palette-item${i === sel ? ' on' : ''}`} onMouseEnter={() => setSel(i)} onClick={() => run(c)}>
-              <span className="dot" style={{ background: c.color ?? 'transparent' }} />
+              {c.icon ? <img className="palette-icon" src={c.icon} alt="" /> : <span className="dot" style={{ background: c.color ?? 'transparent' }} />}
               <span className="ellipsis">{c.label}</span>
               <span className="spacer" />
               {c.hint && <span className="muted small">{c.hint}</span>}
