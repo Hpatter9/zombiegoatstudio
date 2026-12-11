@@ -19,21 +19,40 @@ export interface ProjectJson {
   [extra: string]: unknown;
 }
 
-export type ArtStatus = 'needed' | 'generated' | 'approved' | 'in-game';
+/** A request in .studio/art/requests.json, the app's first format (see src/shared/art.ts for what is read now). */
+export type ArtStatusJson = 'needed' | 'generated' | 'approved' | 'in-game';
 
-export interface ArtRequest {
+export interface ArtRequestJson {
   id: string;
   title: string;
   kind: string;
   size: string;
   notes: string;
-  status: ArtStatus;
+  status: ArtStatusJson;
   taskId?: string;
   target: string;
   files: string[];
   createdAt: string;
   updatedAt: string;
   [extra: string]: unknown;
+}
+
+/** A project's art requests, from every request list found in its repo. */
+export interface ProjectArtRequests {
+  requests: import('./art').ArtRequest[];
+  /** The files they were read from. */
+  files: string[];
+  counts: Record<import('./art').ArtStatus, number>;
+  problem?: string;
+}
+
+/** The images a project's game ships (see gameImages in src/shared/art.ts). */
+export interface ProjectArtImages {
+  /** The folders searched: a Godot project's folder, or src, public, assets… '' is the repo root. */
+  roots: string[];
+  images: string[];
+  /** The repo was too big to list whole, so some images may be missing. */
+  partial: boolean;
 }
 
 /** A GitHub repo and the branch whose Studio files the app reads and writes. */

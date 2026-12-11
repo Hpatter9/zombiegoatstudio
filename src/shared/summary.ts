@@ -2,7 +2,7 @@
 // These only read; the full parsers and writers come with the project pages.
 
 import { bare, section, splitLines } from './lines';
-import type { ArtRequest, ProjectJson, ProjectType } from './types';
+import type { ArtRequestJson, ProjectJson, ProjectType } from './types';
 
 /** The first line of the `## Now` section of STATUS.md, without its list marker. */
 export function statusNowLine(text: string): string | null {
@@ -57,7 +57,7 @@ export function lastLogDate(text: string): string | null {
 /** Art requests still to be finished: needed or generated (not yet approved). */
 export function openArtCount(requests: unknown): number {
   if (!Array.isArray(requests)) return 0;
-  return requests.filter((r: Partial<ArtRequest>) => r && (r.status === 'needed' || r.status === 'generated')).length;
+  return requests.filter((r: Partial<ArtRequestJson>) => r && (r.status === 'needed' || r.status === 'generated')).length;
 }
 
 /** Reads project.json, filling in anything missing so a hand-edited file still loads. */

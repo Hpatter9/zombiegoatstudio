@@ -147,3 +147,29 @@ The Studio files say where a project stands; the repo says what it is and how bu
   a 25 s limit; if it fails or comes back truncated, the app lists the root and the folders under it two levels deep
   (at most 60 requests), and reads any file missing from that list by its path. The list is kept per commit, so it
   is fetched once per push, not on every refresh.
+
+## Art (0.5.0)
+
+- **Requests are a Markdown list in the repo**, because that is how Hunter works: a Claude session writes the request
+  list, ChatGPT (or another artist) reads it straight from GitHub, and a Claude session cuts the delivered art in and
+  marks the request done. The app reads `.studio/art/REQUESTS.md`, `docs/art-requests/REQUESTS.md` (Chronos's list),
+  the older `.studio/art/requests.json`, and any path project.json names in `artRequests`. It does not write them.
+- **Format** (Chronos's, which the starter file documents): `### AR-001: title` then `**Status:**`, `**Prompt:**`,
+  `**File(s):**`, `**Target:**`, `**References:**` fields; or a table with Id and Status columns under a `##` group
+  whose bullets are shared by every row (a target like `…/<body>/<move>.png` is filled from the row's columns). Code
+  blocks are skipped. Statuses: open (also needed), drawn (also generated), hold, done (also approved, in-game),
+  withdrawn.
+- **"In the game" means the folders the game ships**, not what the code references: Chronos builds most image paths
+  at run time (`res://art/foes/{name}.png`), so only about 3% of its images are named in code. The art roots are each
+  Godot project's folder, or `src`, `public`, `assets`… for a web game; inside them, folders named docs, notes,
+  samples, art-source, source, raw, refs, references, originals, drafts, wip, unused, old, archive, tools, tests,
+  pixellab, addons and build output are left out, as are folders with a `.gdignore`. Art made but not used lives in
+  folders like those in Hunter's repos, so it stays out.
+- A done request shows the images its targets name that are in the game, so a request and its art are reviewed side
+  by side.
+- **Images** are served to the window by the main process as `studio-art://image/?p=<project>&f=<path>`, only for
+  registered projects and image files inside them. GitHub images are fetched by blob and kept in
+  `<userData>/art-cache/<blob sha>`, so each is downloaded once. When GitHub won't give a big repo's whole tree, the
+  art folders are walked one by one (up to 1,500 folders), and the result is kept per commit.
+- New projects get `.studio/art/REQUESTS.md` (with the format at the top) instead of requests.json, and their
+  CLAUDE.md gets an Art section telling Claude where to write requests.

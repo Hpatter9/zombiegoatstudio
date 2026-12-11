@@ -14,7 +14,7 @@ async function loadTemplates(): Promise<Record<string, string>> {
     '.studio/BACKLOG.md': 'studio/BACKLOG.md',
     '.studio/LOG.md': 'studio/LOG.md',
     '.studio/art/STYLE.md': 'studio/art/STYLE.md',
-    '.studio/art/requests.json': 'studio/art/requests.json',
+    '.studio/art/REQUESTS.md': 'studio/art/REQUESTS.md',
   };
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(files)) out[k] = await fs.readFile(path.join(ROOT, v), 'utf8');
@@ -55,7 +55,8 @@ describe('scaffoldProject', () => {
     expect(pj).toEqual({ id: 'legends-of-the-fall', name: 'Legends of the fall', type: 'game', color: '#e8794a', assetsDir: '', sharedAssetRepos: [], links: [] });
     expect(await fs.readFile(path.join(proj, 'CLAUDE.md'), 'utf8')).toMatch(/^# Legends of the fall\n/);
     expect(await fs.readFile(path.join(proj, '.studio/LOG.md'), 'utf8')).toContain('## 2026-11-14 — Registered');
-    expect(JSON.parse(await fs.readFile(path.join(proj, '.studio/art/requests.json'), 'utf8'))).toEqual([]);
+    expect(await fs.readFile(path.join(proj, '.studio/art/REQUESTS.md'), 'utf8')).toMatch(/^# Art requests\n/);
+    expect(await fs.readFile(path.join(proj, 'CLAUDE.md'), 'utf8')).toContain('.studio/art/REQUESTS.md');
     // No temp files left behind.
     const names = [...(await snapshot(proj)).keys()];
     expect(names.filter((n) => n.endsWith('.tmp'))).toEqual([]);
@@ -73,7 +74,7 @@ describe('scaffoldProject', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     const created = await scaffoldProject(proj, await opts());
-    expect(created.sort()).toEqual(['.studio/BACKLOG.md', '.studio/LOG.md', '.studio/art/STYLE.md', '.studio/art/requests.json']);
+    expect(created.sort()).toEqual(['.studio/BACKLOG.md', '.studio/LOG.md', '.studio/art/REQUESTS.md', '.studio/art/STYLE.md']);
     const after = await snapshot(proj);
     for (const [name, b] of before) {
       expect(after.get(name)?.bytes.equals(b.bytes), name).toBe(true);

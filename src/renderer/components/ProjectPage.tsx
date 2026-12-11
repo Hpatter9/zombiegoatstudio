@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ProjectEdit, ProjectFiles, ProjectSummary } from '@shared/types';
+import type { ProjectArtRequests, ProjectEdit, ProjectFiles, ProjectSummary } from '@shared/types';
 import { OverviewTab } from './OverviewTab';
 import { BacklogTab } from './BacklogTab';
 import { LogTab } from './LogTab';
@@ -9,6 +9,7 @@ import type { ProjectClaude } from '@shared/claude';
 import type { TodayEntry } from '@shared/today';
 import { ago, agoTime, colorOf, CommitBars, health, HealthPill, nameOf, ProjectIcon, Progress, TABS, type Tab } from '../ui';
 import { DetailsDialog } from './DetailsDialog';
+import { ArtTab } from './ArtTab';
 
 /** Applies an edit and reports whether it worked. Problems are shown as a notice. */
 export type EditFn = (edit: ProjectEdit) => Promise<boolean>;
@@ -18,6 +19,8 @@ interface Props {
   claude?: ProjectClaude;
   tab: Tab;
   focusTask?: string;
+  focusRequest?: string;
+  art?: ProjectArtRequests;
   today: TodayEntry[] | null;
   onToggleToday(taskId: string, on: boolean): void;
   onTab(tab: Tab): void;
@@ -25,7 +28,7 @@ interface Props {
   onNotice(text: string, bad?: boolean): void;
 }
 
-export function ProjectPage({ summary, claude, tab, focusTask, today, onToggleToday, onTab: setTab, onRemove, onNotice }: Props) {
+export function ProjectPage({ summary, claude, tab, focusTask, focusRequest, art, today, onToggleToday, onTab: setTab, onRemove, onNotice }: Props) {
   const [files, setFiles] = useState<ProjectFiles | null>(null);
   const [editing, setEditing] = useState(false);
   const root = summary.path;
@@ -60,6 +63,11 @@ export function ProjectPage({ summary, claude, tab, focusTask, today, onToggleTo
   const color = colorOf(summary);
   const t = summary.tasks;
   const i = summary.insight;
+  const fileLink = (rel: string) => {
+    const enc = rel.split('/').map(encodeURIComponent).join('/');
+    if (summary.github) return `${summary.github.url}/blob/${encodeURIComponent(summary.github.branch)}/${enc}`;
+    return i?.repoUrl ? `${i.repoUrl}/blob/HEAD/${enc}` : null;
+  };
   const pullsUrl = summary.github ? `${summary.github.url}/pulls` : i?.repoUrl ? `${i.repoUrl}/pulls` : undefined;
   return (
     <div className="page project" style={{ ['--accent' as string]: color }}>
@@ -220,7 +228,7 @@ export function ProjectPage({ summary, claude, tab, focusTask, today, onToggleTo
               />
             )}
             {tab === 'Claude' && <ClaudeTab data={claude} />}
-            {tab === 'Art' && <p className="muted">This project's art requests and style guide. Arrives in milestone 5.</p>}
+            {tab === 'Art' && <ArtTab key={root} projectPath={root} data={art} fileLink={fileLink} focus={focusRequest} onNotice={onNotice} />}
             {tab === 'Log' && <LogTab text={files.log} edit={edit} />}
             {tab === 'Brief' && <BriefTab key={root} text={files.brief} edit={edit} />}
           </>

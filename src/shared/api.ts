@@ -3,7 +3,7 @@
 
 import type { ProjectClaude } from './claude';
 import type { TodayEntry } from './today';
-import type { ProjectInsight } from './types';
+import type { ProjectArtImages, ProjectArtRequests, ProjectInsight } from './types';
 import type { AssetLibrary, EditResult, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectFiles, ProjectSummary, RegisterResult } from './types';
 
 export interface StudioApi {
@@ -33,7 +33,12 @@ export interface StudioApi {
   addGithubProject(repo: string, branch?: string): Promise<RegisterResult>;
   /** What Claude is doing in each project, in the cloud, keyed by project path. */
   claudeActivity(): Promise<Record<string, ProjectClaude>>;
-  /** Called when a local Claude Code session log changes. Returns a function that stops listening. */
+  /** Every project's art requests, from the request lists in its repo, keyed by project path. */
+  artRequests(): Promise<Record<string, ProjectArtRequests>>;
+  /**
+   * The images a project's game ships, by path in the repo. Show one with artUrl(projectPath, image) as an <img> src.
+   */
+  artImages(projectPath: string): Promise<ProjectArtImages | null>;
   /** What each project's repo says about it (real name, icon, tech, commits, pull requests), keyed by project path. */
   insights(): Promise<Record<string, ProjectInsight>>;
   /** Forgets what was read from one project's repo, so the next insights() reads it again. */
@@ -76,6 +81,8 @@ export const CHANNELS = {
   addGithubProject: 'github:addProject',
   claudeActivity: 'claude:activity',
   insights: 'projects:insights',
+  artRequests: 'art:requests',
+  artImages: 'art:images',
   refreshInsight: 'projects:refreshInsight',
   today: 'today:list',
   todayAdd: 'today:add',
@@ -83,3 +90,8 @@ export const CHANNELS = {
   todayMove: 'today:move',
   todayClear: 'today:clear',
 } as const satisfies Record<Exclude<keyof StudioApi, 'onProjectChanged' | 'onTodayChanged'>, string>;
+
+/** The address an <img> loads one of a project's images from (served by the main process). */
+export function artUrl(projectPath: string, image: string): string {
+  return `studio-art://image/?p=${encodeURIComponent(projectPath)}&f=${encodeURIComponent(image)}`;
+}

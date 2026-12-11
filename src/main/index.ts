@@ -1,11 +1,11 @@
 // The Electron main process: the window, the settings, and every call that touches the machine.
 
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, protocol, safeStorage, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { CHANNELS, EVENTS } from '../shared/api';
-import type { AppSettings, ProjectInsight, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectSummary, RegisteredProject, RegisterResult } from '../shared/types';
+import type { AppSettings, ProjectArtImages, ProjectArtRequests, ProjectInsight, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectSummary, RegisteredProject, RegisterResult } from '../shared/types';
 import { GitHubClient, GitHubError, parseRepoRef } from './github';
 import { nameFromFolder, PROJECT_COLORS, readSummaryFrom, scaffoldProject, starterFiles } from './project';
 import { applyEditTo, readFilesFrom } from './projectFiles';
@@ -15,6 +15,8 @@ import { TEMPLATES } from './templates';
 import { ProjectWatcher } from './watcher';
 import { claudeActivity, clearCloudCache, remoteOf } from './claudeActivity';
 import { FolderReader, GitHubReader, InsightCache, readInsight, type RepoReader } from './insight';
+import { readArtRequests, readGameArt } from './art';
+import { IMAGE } from '../shared/art';
 import { readProjectJson } from '../shared/summary';
 import { addToday, moveToday, removeToday, resolveToday, withoutDone, type TodayEntry } from '../shared/today';
 
@@ -25,8 +27,16 @@ if (process.env.ZGS_USER_DATA) app.setPath('userData', process.env.ZGS_USER_DATA
 const store = new SettingsStore(app.getPath('userData'));
 let win: BrowserWindow | null = null;
 const insightCache = new InsightCache();
-const watcher = new ProjectWatcher((projectPath) => {
+const artRequestCache = new InsightCache<ProjectArtRequests>();
+const artImageCache = new InsightCache<ProjectArtImages>(10 * 60_000);
+/** Forgets everything read from a project's repo. */
+function dropRepoCaches(projectPath: string): void {
   insightCache.drop(projectPath);
+  artRequestCache.drop(projectPath);
+  artImageCache.drop(projectPath);
+}
+const watcher = new ProjectWatcher((projectPath) => {
+  dropRepoCaches(projectPath);
   win?.webContents.send(EVENTS.projectChanged, projectPath);
 });
 // Only folders are watched; GitHub projects are polled (see pollGitHub).
@@ -107,21 +117,69 @@ async function readerFor(p: RegisteredProject): Promise<RepoReader | null> {
   return new GitHubReader(client, p.github.owner, p.github.repo, p.github.branch, () => src.headSha());
 }
 
+/** A project's project.json, or null if it is missing or broken (the card says so). */
+async function projectJsonOf(p: RegisteredProject) {
+  const base = p.github ? p.github.repo : path.basename(p.path);
+  const text = await (await sourceFor(p)).read('.studio/project.json').catch(() => null);
+  try {
+    return text ? readProjectJson(JSON.parse(text), nameFromFolder(base)) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What the repo says about one project, cached until it changes. */
 async function insightOf(p: RegisteredProject): Promise<ProjectInsight | null> {
   const reader = await readerFor(p);
   if (!reader) return null;
   const base = p.github ? p.github.repo : path.basename(p.path);
-  return insightCache.get(p.path, reader, async () => {
-    const text = await (await sourceFor(p)).read('.studio/project.json').catch(() => null);
-    let raw: unknown = null;
-    try {
-      raw = text ? JSON.parse(text) : null;
-    } catch {
-      // A broken project.json shows on the card; the repo is still read.
+  return insightCache.get(p.path, reader, async () => readInsight(reader, await projectJsonOf(p), base, makeIcon));
+}
+
+async function artRequestsOf(p: RegisteredProject): Promise<ProjectArtRequests | null> {
+  const reader = await readerFor(p);
+  if (!reader) return null;
+  return artRequestCache.get(p.path, reader, async () => readArtRequests(reader, await projectJsonOf(p)));
+}
+
+async function artImagesOf(p: RegisteredProject): Promise<ProjectArtImages | null> {
+  const reader = await readerFor(p);
+  if (!reader) return null;
+  return artImageCache.get(p.path, reader, () => readGameArt(reader));
+}
+
+const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', bmp: 'image/bmp' };
+
+/**
+ * Serves a project's images to the window as studio-art://image/?p=<project>&f=<path in the repo>. Only images, only in
+ * registered projects. GitHub images are kept on disk by blob sha, so each is downloaded once.
+ */
+async function serveArt(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const p = registered(url.searchParams.get('p'));
+  const rel = url.searchParams.get('f') ?? '';
+  if (!p || !IMAGE.test(rel) || rel.split('/').includes('..')) return new Response('Not found', { status: 404 });
+  const type = IMAGE_TYPES[rel.slice(rel.lastIndexOf('.') + 1).toLowerCase()] ?? 'application/octet-stream';
+  const headers = { 'Content-Type': type, 'Cache-Control': 'max-age=600' };
+  try {
+    const reader = await readerFor(p);
+    if (!reader) return new Response('Connect GitHub to see this image.', { status: 404 });
+    const key = await reader.contentKey(rel).catch(() => null);
+    const cacheFile = key && /^[0-9a-f]{40}$/.test(key) ? path.join(app.getPath('userData'), 'art-cache', key) : null;
+    if (cacheFile) {
+      const hit = await fs.readFile(cacheFile).catch(() => null);
+      if (hit) return new Response(hit, { headers });
     }
-    return readInsight(reader, raw ? readProjectJson(raw, nameFromFolder(base)) : null, base, makeIcon);
-  });
+    const bytes = await reader.image(rel);
+    if (!bytes) return new Response('Not found', { status: 404 });
+    if (cacheFile) {
+      await fs.mkdir(path.dirname(cacheFile), { recursive: true });
+      await fs.writeFile(cacheFile, bytes).catch(() => undefined);
+    }
+    return new Response(bytes, { headers });
+  } catch (e) {
+    return new Response((e as Error).message, { status: 502 });
+  }
 }
 
 /** Asks GitHub whether any GitHub project's branch moved, and reloads the ones that did. */
@@ -285,9 +343,24 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.refreshInsight, async (_e, projectPath: string) => {
     const p = registered(projectPath);
     if (!p) return;
-    insightCache.drop(p.path);
+    dropRepoCaches(p.path);
     if (p.github) await ((await sourceFor(p)) as GitHubSource).refresh(true).catch(() => undefined);
     notifyChanged(p.path);
+  });
+  ipcMain.handle(CHANNELS.artRequests, async () => {
+    const out: Record<string, ProjectArtRequests> = {};
+    await Promise.all(
+      store.get().projects.map(async (p) => {
+        const r = await artRequestsOf(p).catch((e: Error) => ({ requests: [], files: [], counts: { open: 0, hold: 0, drawn: 0, done: 0, withdrawn: 0 }, problem: e.message }));
+        if (r) out[p.path] = r;
+      }),
+    );
+    return out;
+  });
+  ipcMain.handle(CHANNELS.artImages, async (_e, projectPath: string) => {
+    const p = registered(projectPath);
+    if (!p) throw new Error('That project is not registered.');
+    return artImagesOf(p);
   });
   ipcMain.handle(CHANNELS.insights, async () => {
     const out: Record<string, ProjectInsight> = {};
@@ -357,7 +430,7 @@ function registerIpc(): void {
     const p = registered(projectPath);
     if (!p) throw new Error('That project is not registered.');
     const { changed, ...r } = await applyEditTo(await sourceFor(p), edit, today());
-    if (changed && edit.kind === 'setDetails') insightCache.drop(p.path);
+    if (changed && edit.kind === 'setDetails') dropRepoCaches(p.path);
     // Folders tell the app through the watcher; a GitHub commit has to be announced here.
     if (changed && p.github) notifyChanged(p.path);
     return r;
@@ -474,8 +547,12 @@ function registerIpc(): void {
   });
 }
 
+// Must be said before the app is ready: studio-art:// behaves like a web origin, so <img> can load from it.
+protocol.registerSchemesAsPrivileged([{ scheme: 'studio-art', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
 app.whenReady().then(async () => {
   await store.load();
+  protocol.handle('studio-art', serveArt);
   registerIpc();
   watchRegistered();
   createWindow();

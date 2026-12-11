@@ -34,7 +34,19 @@ export interface RepoReader {
   pulls(): Promise<RepoPull[] | null>;
   /** Open issues not counting pull requests, and the repo's web address, when known. */
   meta(): Promise<Meta>;
+  /**
+   * Every image (plus project.godot and .gdignore files) in folders `keepDir` accepts, for the art view. `partial` is
+   * set when the repo was too big to list whole.
+   */
+  listArt(keepDir: (name: string) => boolean): Promise<{ files: string[]; partial: boolean }>;
+  /** An image's bytes, up to MAX_IMAGE_BYTES. */
+  image(rel: string): Promise<Buffer | null>;
+  /** Names a file's content, when that is cheap to know (a GitHub blob sha), for caching. */
+  contentKey(rel: string): Promise<string | null>;
 }
+
+export const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
+const ART_FILE = /\.(png|jpe?g|webp|gif|svg|bmp)$|(^|\/)(project\.godot|\.gdignore)$/i;
 
 export interface Meta {
   openIssues?: number;
@@ -226,6 +238,46 @@ export class FolderReader implements RepoReader {
   async bytes(rel: string): Promise<Buffer | null> {
     return fs.readFile(path.join(this.root, ...rel.split('/'))).catch(() => null);
   }
+  async listArt(keepDir: (name: string) => boolean): Promise<{ files: string[]; partial: boolean }> {
+    const files: string[] = [];
+    let visits = 0;
+    let level = [''];
+    while (level.length) {
+      const next: string[] = [];
+      for (const rel of level) {
+        let entries: import('node:fs').Dirent[];
+        try {
+          entries = await fs.readdir(path.join(this.root, rel), { withFileTypes: true });
+        } catch {
+          continue;
+        }
+        for (const e of entries) {
+          if (++visits > 400_000) return { files, partial: true };
+          const r = rel ? `${rel}/${e.name}` : e.name;
+          if (e.isDirectory()) {
+            if (keepDir(e.name)) next.push(r);
+          } else if (e.isFile() && ART_FILE.test(r)) files.push(r);
+        }
+      }
+      level = next;
+    }
+    return { files, partial: false };
+  }
+  async image(rel: string): Promise<Buffer | null> {
+    const full = path.resolve(this.root, ...rel.split('/'));
+    // Only files inside the project folder.
+    if (!full.startsWith(path.resolve(this.root) + path.sep)) return null;
+    try {
+      const st = await fs.stat(full);
+      if (!st.isFile() || st.size > MAX_IMAGE_BYTES) return null;
+      return await fs.readFile(full);
+    } catch {
+      return null;
+    }
+  }
+  async contentKey(): Promise<string | null> {
+    return null;
+  }
   async commits(): Promise<RepoCommit[]> {
     const list = await gitLog(this.root);
     const base = this.remote ? `https://github.com/${this.remote.owner}/${this.remote.repo}/commit/` : null;
@@ -256,7 +308,7 @@ export async function hasCommit(root: string, sha: string): Promise<boolean | nu
 }
 
 /** A repo on GitHub, read at the branch head. The file tree is fetched once per head. */
-type TreeEntry = { head: string; files: Map<string, { sha: string; size: number }>; complete: boolean };
+type TreeEntry = { head: string; files: Map<string, { sha: string; size: number }>; complete: boolean; art?: { files: string[]; partial: boolean } };
 /** File lists by repo, kept across readers: a commit's files never change, and a big repo costs many requests. */
 const trees = new Map<string, TreeEntry>();
 
@@ -335,6 +387,58 @@ export class GitHubReader implements RepoReader {
     const b = await this.client.fileBytes(this.owner, this.repo, rel, this.treeFor!.head);
     return b && b.length <= MAX_ICON_BYTES ? b : null;
   }
+  async listArt(keepDir: (name: string) => boolean): Promise<{ files: string[]; partial: boolean }> {
+    const files = await this.tree();
+    const entry = this.treeFor!;
+    if (!entry.complete) {
+      // The whole tree wasn't available: walk the folders that can hold art, as deep as they go.
+      entry.art ??= await this.walkArt(entry.head, keepDir);
+      return entry.art;
+    }
+    const ok = (p: string) => p.split('/').slice(0, -1).every(keepDir);
+    return { files: [...files.keys()].filter((p) => ART_FILE.test(p) && ok(p)), partial: false };
+  }
+
+  private async walkArt(head: string, keepDir: (name: string) => boolean, maxFolders = 1500): Promise<{ files: string[]; partial: boolean }> {
+    const files: string[] = [];
+    const known = this.treeFor!.files;
+    let level: { rel: string; sha: string }[] = [{ rel: '', sha: head }];
+    let folders = 0;
+    while (level.length) {
+      const next: { rel: string; sha: string }[] = [];
+      for (const { rel, sha } of level) {
+        if (++folders > maxFolders) return { files, partial: true };
+        const entries = await this.client.folder(this.owner, this.repo, sha).catch(() => null);
+        if (!entries) {
+          if (!rel) throw new Error('GitHub would not list the repo.');
+          continue;
+        }
+        for (const e of entries) {
+          const r = rel ? `${rel}/${e.name}` : e.name;
+          if (e.type === 'tree') {
+            if (keepDir(e.name)) next.push({ rel: r, sha: e.sha });
+          } else if (ART_FILE.test(r)) {
+            files.push(r);
+            if (!known.has(r)) known.set(r, { sha: e.sha, size: e.size });
+          }
+        }
+      }
+      level = next;
+    }
+    return { files, partial: false };
+  }
+
+  async image(rel: string): Promise<Buffer | null> {
+    const f = (await this.tree()).get(rel);
+    if (f) return f.size > MAX_IMAGE_BYTES ? null : this.client.blob(this.owner, this.repo, f.sha);
+    if (this.treeFor?.complete) return null;
+    const b = await this.client.fileBytes(this.owner, this.repo, rel, this.treeFor!.head);
+    return b && b.length <= MAX_IMAGE_BYTES ? b : null;
+  }
+  async contentKey(rel: string): Promise<string | null> {
+    return (await this.tree()).get(rel)?.sha ?? null;
+  }
+
   commits(): Promise<RepoCommit[]> {
     return this.client.commits(this.owner, this.repo, this.branch);
   }
@@ -351,13 +455,13 @@ export class GitHubReader implements RepoReader {
  * Insights cached per project. An entry is reused while the repo's stamp is unchanged and it is younger than `maxAge`
  * (pull requests and issues change without a commit, so entries still expire).
  */
-export class InsightCache {
-  private entries = new Map<string, { stamp: string | null; at: number; value: ProjectInsight }>();
-  private running = new Map<string, Promise<ProjectInsight>>();
+export class InsightCache<T = ProjectInsight> {
+  private entries = new Map<string, { stamp: string | null; at: number; value: T }>();
+  private running = new Map<string, Promise<T>>();
 
   constructor(private readonly maxAge = 3 * 60_000) {}
 
-  async get(key: string, reader: RepoReader, build: () => Promise<ProjectInsight>): Promise<ProjectInsight> {
+  async get(key: string, reader: Pick<RepoReader, 'stamp'>, build: () => Promise<T>): Promise<T> {
     const stamp = await reader.stamp().catch(() => null);
     const hit = this.entries.get(key);
     if (hit && hit.stamp === stamp && Date.now() - hit.at < this.maxAge) return hit.value;

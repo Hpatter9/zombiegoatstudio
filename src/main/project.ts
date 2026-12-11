@@ -18,7 +18,7 @@ export const STUDIO_FILES = [
   '.studio/BACKLOG.md',
   '.studio/LOG.md',
   '.studio/art/STYLE.md',
-  '.studio/art/requests.json',
+  '.studio/art/REQUESTS.md',
   '.studio/art/refs/.gitkeep',
 ] as const;
 

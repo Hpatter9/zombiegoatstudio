@@ -6,7 +6,7 @@ import type { ProjectSummary } from '@shared/types';
 export const TABS = ['Overview', 'Backlog', 'Claude', 'Art', 'Log', 'Brief'] as const;
 export type Tab = (typeof TABS)[number];
 
-export type View = { kind: 'home' } | { kind: 'today' } | { kind: 'art' } | { kind: 'project'; path: string; tab: Tab; task?: string };
+export type View = { kind: 'home' } | { kind: 'today' } | { kind: 'art' } | { kind: 'project'; path: string; tab: Tab; task?: string; request?: string };
 
 export function todayIso(): string {
   const d = new Date();

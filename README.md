@@ -37,7 +37,10 @@ npm run dist:win   # Windows zip into release/ (unzip, run Zombie Goat Studio.ex
      repo itself (project.godot, package.json, README, icon files), along with recent commits, open pull requests and
      issues. Health counts commits as well as log entries.
 4. Claude Code launcher.
-5. Art pipeline.
+5. **Art**: started in 0.5.0. Art requests are read from the request list in each repo (`.studio/art/REQUESTS.md`,
+   `docs/art-requests/REQUESTS.md`, or a path in project.json's `artRequests`) and shown on each project's Art tab and
+   in the Art queue, with the art each finished request brought in. The Art tab's In the game view shows every image
+   in the folders the game ships.
 
 ## Layout
 

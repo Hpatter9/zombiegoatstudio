@@ -4,7 +4,7 @@ import status from '../../templates/studio/STATUS.md?raw';
 import backlog from '../../templates/studio/BACKLOG.md?raw';
 import log from '../../templates/studio/LOG.md?raw';
 import style from '../../templates/studio/art/STYLE.md?raw';
-import requests from '../../templates/studio/art/requests.json?raw';
+import requests from '../../templates/studio/art/REQUESTS.md?raw';
 
 export const TEMPLATES: Record<string, string> = {
   'CLAUDE.md': claudeMd,
@@ -12,5 +12,5 @@ export const TEMPLATES: Record<string, string> = {
   '.studio/BACKLOG.md': backlog,
   '.studio/LOG.md': log,
   '.studio/art/STYLE.md': style,
-  '.studio/art/requests.json': requests,
+  '.studio/art/REQUESTS.md': requests,
 };

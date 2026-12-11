@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AssetLibrary, ProjectInsight, ProjectSummary, RegisterResult } from '@shared/types';
+import type { AssetLibrary, ProjectArtRequests, ProjectInsight, ProjectSummary, RegisterResult } from '@shared/types';
 import type { ProjectClaude } from '@shared/claude';
 import type { TodayEntry } from '@shared/today';
 import { TodayView } from './components/TodayView';
@@ -9,13 +9,21 @@ import { buildCommands, CommandPalette, ShortcutHelp } from './components/Comman
 import { isTyping, nameOf, TABS, type Tab, type View } from './ui';
 import { Home } from './components/Home';
 import { ProjectPage } from './components/ProjectPage';
-import { Placeholder } from './components/Placeholder';
+import { ArtQueue } from './components/ArtQueue';
 
 export function App() {
   const [rawProjects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [insights, setInsights] = useState<Record<string, ProjectInsight>>({});
-  // Each card with what its repo says about it (name, icon, commits), once that has been read.
-  const projects = useMemo(() => rawProjects?.map((p) => (insights[p.path] ? { ...p, insight: insights[p.path] } : p)) ?? null, [rawProjects, insights]);
+  const [art, setArt] = useState<Record<string, ProjectArtRequests> | null>(null);
+  // Each card with what its repo says about it (name, icon, commits) and its art requests still to do.
+  const projects = useMemo(
+    () =>
+      rawProjects?.map((p) => {
+        const a = art?.[p.path];
+        return { ...p, ...(insights[p.path] ? { insight: insights[p.path] } : {}), ...(a ? { openArt: a.counts.open + a.counts.drawn } : {}) };
+      }) ?? null,
+    [rawProjects, insights, art],
+  );
   const [libraries, setLibraries] = useState<AssetLibrary[]>([]);
   const [view, setView] = useState<View>({ kind: 'home' });
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -91,6 +99,24 @@ export function App() {
       window.studio
         .insights()
         .then((i) => alive && setInsights(i))
+        .catch(() => undefined);
+    void load();
+    const stop = window.studio.onProjectChanged(() => void load());
+    const t = setInterval(() => document.visibilityState === 'visible' && void load(), 60_000);
+    return () => {
+      alive = false;
+      stop();
+      clearInterval(t);
+    };
+  }, [rawProjects?.length]);
+
+  // Art requests, from the request lists in each repo: read like the insights above.
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      window.studio
+        .artRequests()
+        .then((a) => alive && setArt(a))
         .catch(() => undefined);
     void load();
     const stop = window.studio.onProjectChanged(() => void load());
@@ -233,6 +259,8 @@ export function App() {
             claude={claude[current.path]}
             tab={view.tab}
             focusTask={view.task}
+            focusRequest={view.request}
+            art={art?.[current.path]}
             today={today}
             onToggleToday={(id, on) => void toggleToday(current.path, id, on)}
             onTab={(tab) => setView({ kind: 'project', path: current.path, tab })}
@@ -241,12 +269,7 @@ export function App() {
           />
         )}
         {view.kind === 'today' && <TodayView projects={projects ?? []} entries={today} onChange={setToday} onOpen={open} onNotice={notify} />}
-        {view.kind === 'art' && (
-          <Placeholder
-            title="Art queue"
-            text="Every open art request across your projects, with the inbox of new images beside it. This arrives in milestone 5."
-          />
-        )}
+        {view.kind === 'art' && <ArtQueue projects={projects ?? []} art={art} onOpen={(path, request) => setView({ kind: 'project', path, tab: 'Art', request })} />}
       </main>
       {overlay === 'palette' && <CommandPalette commands={commands} onClose={() => setOverlay(null)} />}
       {overlay === 'help' && <ShortcutHelp onClose={() => setOverlay(null)} />}
