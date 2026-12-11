@@ -55,6 +55,11 @@ export class GitHubClient {
     private readonly base = process.env.ZGS_GITHUB_API || 'https://api.github.com',
   ) {}
 
+  /** The token, for git commands that read a private repo (passed in their environment, never written down). */
+  get accessToken(): string {
+    return this.token;
+  }
+
   private async req<T>(method: string, path: string, body?: unknown, timeoutMs = 60_000): Promise<T> {
     const res = await fetch(this.base + path, {
       method,

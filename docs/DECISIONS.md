@@ -173,3 +173,25 @@ The Studio files say where a project stands; the repo says what it is and how bu
   art folders are walked one by one (up to 1,500 folders), and the result is kept per commit.
 - New projects get `.studio/art/REQUESTS.md` (with the format at the top) instead of requests.json, and their
   CLAUDE.md gets an Art section telling Claude where to write requests.
+
+## Starting Claude from the app (0.6.0)
+
+- **Cloud sessions on the subscription.** Send to Claude (on a backlog task or an art request) and Start a session (on
+  the Claude tab) run Hunter's own, unmodified Claude Code: `claude --cloud "<prompt>"` starts a cloud session for the
+  repo, and `claude -p --cloud <id> --output-format json` (message on stdin) sends a follow-up. Claude Code must be
+  signed in with his Claude account (`claude auth login`); the app checks `claude auth status` before each start and
+  refuses an API key login. It never signs in for him and never sees his credentials.
+- **No API billing by accident.** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` and the
+  Bedrock/Vertex/Foundry switches are removed from the environment Claude Code runs in.
+- **No permission-skipping flags**, and Claude Code is run directly (never through cmd.exe); an npm `claude.cmd` is
+  resolved to the `claude.exe` beside it. Where Claude Code isn't on PATH, Hunter can choose claude.exe once.
+- **Which repo.** `--cloud` takes the repo and branch from the folder it runs in. A folder project runs in its folder.
+  A GitHub project runs in a launch copy, `<userData>/launch/<owner>--<repo>`: a shallow, blobless clone with an empty
+  sparse checkout (no files on disk, clean status), updated to the branch's head before each start. The app's GitHub
+  token is passed to git through `GIT_CONFIG_*` environment variables, never on the command line or on disk.
+- **Prompts** name the task or request and end with the Studio habits (read STATUS.md first, update STATUS.md and
+  LOG.md, mark the task `#review` rather than ticking it). The prompt is shown and editable before it is sent.
+- **What the app keeps**: each session it started (id, link, project, task or request, messages sent), in settings.
+  Replies are not readable outside claude.ai, so each session links there; its branch shows under In the cloud as
+  before.
+

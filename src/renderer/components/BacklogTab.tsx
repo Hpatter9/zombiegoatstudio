@@ -14,9 +14,11 @@ interface Props {
   focusTask?: string;
   inToday: Set<string>;
   onToggleToday(taskId: string, on: boolean): void;
+  /** Starts a Claude session on a task. */
+  onClaude(task: Task): void;
 }
 
-export function BacklogTab({ text, edit, focusTask, inToday, onToggleToday }: Props) {
+export function BacklogTab({ text, edit, focusTask, inToday, onToggleToday, onClaude }: Props) {
   const [dropAt, setDropAt] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(() => localStorage.getItem('backlog.showDone') !== 'no');
   const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem('backlog.layout') as Layout) || 'board');
@@ -149,6 +151,7 @@ export function BacklogTab({ text, edit, focusTask, inToday, onToggleToday }: Pr
                     flash={flash === t.id}
                     today={inToday.has(t.id)}
                     onToday={(on) => onToggleToday(t.id, on)}
+                    onClaude={() => onClaude(t)}
                     dropHere={dropAt === `task:${t.id}`}
                     onDragOver={(e) => over(e, `task:${t.id}`)}
                     onDrop={(e) => drop(e, g.name, t.id)}
@@ -175,12 +178,13 @@ interface RowProps {
   flash: boolean;
   today: boolean;
   onToday(on: boolean): void;
+  onClaude(): void;
   dropHere: boolean;
   onDragOver(e: DragEvent): void;
   onDrop(e: DragEvent): void;
 }
 
-function TaskRow({ task, groups, edit, flash, today, onToday, dropHere, onDragOver, onDrop }: RowProps) {
+function TaskRow({ task, groups, edit, flash, today, onToday, onClaude, dropHere, onDragOver, onDrop }: RowProps) {
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   return (
@@ -235,6 +239,11 @@ function TaskRow({ task, groups, edit, flash, today, onToday, dropHere, onDragOv
               <button className="link small" onClick={() => setEditing(true)}>
                 Edit
               </button>
+              {!task.done && (
+                <button className="link small" onClick={onClaude} title="Start a Claude cloud session on this task">
+                  ✦ Send to Claude
+                </button>
+              )}
               {!task.done && (
                 <button className="link small" onClick={() => onToday(!today)} title={today ? 'Take off Today' : 'Add to Today'}>
                   {today ? '☀ Remove from Today' : '☀ Add to Today'}

@@ -4,7 +4,7 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AppSettings, AssetLibrary, RegisteredProject, TodayItem } from '../shared/types';
+import type { AppSettings, AssetLibrary, CloudSessionRecord, RegisteredProject, TodayItem } from '../shared/types';
 import { writeAtomic } from './fsAtomic';
 
 export const SETTINGS_FILE = 'settings.json';
@@ -16,6 +16,7 @@ export function defaultSettings(): AppSettings {
     assetLibraries: [],
     inboxDir: path.join(os.homedir(), 'Zombie Goat Studio', 'Inbox'),
     today: [],
+    cloudSessions: [],
     window: { width: 1440, height: 900, maximized: false },
   };
 }
@@ -39,6 +40,14 @@ export function normalizeSettings(raw: unknown): AppSettings {
     inboxDir: typeof o.inboxDir === 'string' && o.inboxDir ? o.inboxDir : d.inboxDir,
     today: list<TodayItem>(o.today, (t) => t && typeof t.projectPath === 'string' && typeof t.taskId === 'string'),
     ...(typeof o.githubToken === 'string' && o.githubToken ? { githubToken: o.githubToken } : {}),
+    ...(typeof o.claudePath === 'string' && o.claudePath ? { claudePath: o.claudePath } : {}),
+    cloudSessions: list<CloudSessionRecord>(o.cloudSessions, (c) => c && typeof c.id === 'string' && typeof c.projectPath === 'string').map((c) => ({
+      ...c,
+      url: typeof c.url === 'string' ? c.url : '',
+      title: typeof c.title === 'string' ? c.title : c.id,
+      startedAt: typeof c.startedAt === 'string' ? c.startedAt : '',
+      messages: list<{ at: string; text: string }>(c.messages, (m) => m && typeof m.text === 'string'),
+    })),
     window: {
       x: num(w.x),
       y: num(w.y),

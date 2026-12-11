@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ProjectArtRequests, ProjectEdit, ProjectFiles, ProjectSummary } from '@shared/types';
+import type { ClaudeSetup, CloudSessionRecord, ProjectArtRequests, ProjectEdit, ProjectFiles, ProjectSummary } from '@shared/types';
+import { artPrompt, taskPrompt } from '@shared/prompts';
+import { StartSession, type StartRequest } from './StartSession';
 import { OverviewTab } from './OverviewTab';
 import { BacklogTab } from './BacklogTab';
 import { LogTab } from './LogTab';
@@ -21,6 +23,8 @@ interface Props {
   focusTask?: string;
   focusRequest?: string;
   art?: ProjectArtRequests;
+  sessions: CloudSessionRecord[];
+  onSessions(list: CloudSessionRecord[]): void;
   today: TodayEntry[] | null;
   onToggleToday(taskId: string, on: boolean): void;
   onTab(tab: Tab): void;
@@ -28,10 +32,19 @@ interface Props {
   onNotice(text: string, bad?: boolean): void;
 }
 
-export function ProjectPage({ summary, claude, tab, focusTask, focusRequest, art, today, onToggleToday, onTab: setTab, onRemove, onNotice }: Props) {
+export function ProjectPage({ summary, claude, tab, focusTask, focusRequest, art, sessions, onSessions, today, onToggleToday, onTab: setTab, onRemove, onNotice }: Props) {
   const [files, setFiles] = useState<ProjectFiles | null>(null);
   const [editing, setEditing] = useState(false);
+  const [starting, setStarting] = useState<StartRequest | null>(null);
+  const [setup, setSetup] = useState<ClaudeSetup | null>(null);
   const root = summary.path;
+
+  // Starting a session: check Claude Code each time the dialog opens (Hunter may have just signed in).
+  const startClaude = (req: StartRequest) => {
+    setStarting(req);
+    setSetup(null);
+    void window.studio.claudeSetup().then(setSetup, (e: Error) => setSetup({ path: null, version: null, login: 'unknown', apiKeyOnPc: false, problem: e.message }));
+  };
 
   const reload = useCallback(async () => {
     try {
@@ -195,6 +208,22 @@ export function ProjectPage({ summary, claude, tab, focusTask, focusRequest, art
         )}
       </div>
       {editing && <DetailsDialog summary={summary} edit={edit} onClose={() => setEditing(false)} />}
+      {starting && (
+        <StartSession
+          projectPath={root}
+          projectName={nameOf(summary)}
+          start={starting}
+          setup={setup}
+          onSetup={setSetup}
+          onClose={() => setStarting(null)}
+          onStarted={(s) => {
+            setStarting(null);
+            onSessions([s, ...sessions.filter((x) => x.id !== s.id)]);
+            onNotice('Claude is on it in the cloud. Follow along on claude.ai, or send follow-ups from the Claude tab.');
+            setTab('Claude');
+          }}
+        />
+      )}
       {summary.problems.length > 0 && <div className="card-problem page-problem">{summary.problems.join(' ')}</div>}
       <div className="tabs" role="tablist">
         {TABS.map((name) => (
@@ -225,10 +254,27 @@ export function ProjectPage({ summary, claude, tab, focusTask, focusRequest, art
                 focusTask={focusTask}
                 inToday={new Set((today ?? []).filter((e) => e.projectPath === root).map((e) => e.taskId))}
                 onToggleToday={onToggleToday}
+                onClaude={(t) => startClaude({ prompt: taskPrompt(t), taskId: t.id })}
               />
             )}
-            {tab === 'Claude' && <ClaudeTab data={claude} />}
-            {tab === 'Art' && <ArtTab key={root} projectPath={root} data={art} fileLink={fileLink} focus={focusRequest} onNotice={onNotice} />}
+            {tab === 'Claude' && (
+              <ClaudeTab
+                data={claude}
+                sessions={sessions.filter((s) => s.projectPath === root)}
+                onStart={() => startClaude({ prompt: '' })}
+                onSessions={onSessions}
+                onNotice={onNotice}
+              />
+            )}
+            {tab === 'Art' && <ArtTab
+                key={root}
+                projectPath={root}
+                data={art}
+                fileLink={fileLink}
+                focus={focusRequest}
+                onNotice={onNotice}
+                onClaude={(r) => startClaude({ prompt: artPrompt(r), requestId: r.id })}
+              />}
             {tab === 'Log' && <LogTab text={files.log} edit={edit} />}
             {tab === 'Brief' && <BriefTab key={root} text={files.brief} edit={edit} />}
           </>

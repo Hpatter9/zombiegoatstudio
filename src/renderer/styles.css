@@ -562,3 +562,21 @@ a.hero-stat:hover, button.hero-stat:hover { border-color: var(--line); }
 .art-queue-group { margin-left: auto; max-width: 40%; }
 .tab-body .segmented button:not(.link):not(.primary):not(.chip):not(.hero-stat) { background: none; border: 0; border-radius: 7px; padding: 4px 11px; color: var(--muted); font-size: 12.5px; }
 .tab-body .segmented button.on:not(.link):not(.primary):not(.chip):not(.hero-stat) { background: var(--card-hover); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+
+/* Starting and following Claude cloud sessions */
+.palette.start-session { width: min(760px, 94vw); }
+.start-prompt { width: 100%; resize: vertical; min-height: 180px; font: 13px/1.5 var(--mono); background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.claude-setup { border: 1px solid rgba(79, 211, 154, 0.35); background: rgba(79, 211, 154, 0.06); border-radius: 8px; padding: 8px 12px; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+.claude-setup.bad { border-color: rgba(231, 176, 74, 0.5); background: rgba(231, 176, 74, 0.07); }
+.claude-setup p { margin: 0; }
+.claude-setup-actions { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.dialog-body .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.claude-col-head .primary.small, .art-req-actions button { font-size: 12.5px; padding: 4px 12px; }
+.claude-row.session .claude-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.session-msgs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.session-msgs li { display: flex; gap: 10px; align-items: baseline; }
+.session-msg { white-space: pre-wrap; font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.session-send { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.session-send textarea { width: 100%; resize: vertical; font: inherit; font-size: 13px; background: var(--bg-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+.session-send-actions { display: flex; gap: 12px; align-items: center; }
+.art-req-actions { display: flex; gap: 8px; }

@@ -103,6 +103,38 @@ export interface AppSettings {
   window: WindowState;
   /** The GitHub token pasted into the app, encrypted with the OS key store (base64). Absent when using the GitHub CLI. */
   githubToken?: string;
+  /** Claude cloud sessions started from the app, newest first. */
+  cloudSessions: CloudSessionRecord[];
+  /** Where Claude Code is, when Hunter set it by hand. */
+  claudePath?: string;
+}
+
+/** A Claude Code cloud session the app started, and the messages the app sent it. */
+export interface CloudSessionRecord {
+  id: string;
+  url: string;
+  projectPath: string;
+  title: string;
+  startedAt: string;
+  /** What it was started from, if anything. */
+  taskId?: string;
+  requestId?: string;
+  messages: { at: string; text: string }[];
+}
+
+/** Whether the app can start Claude sessions on Hunter's subscription. */
+export interface ClaudeSetup {
+  /** Claude Code's path, when found. */
+  path: string | null;
+  version: string | null;
+  /** How Claude Code is signed in: with a Claude account (the subscription), with an API key, or not at all. */
+  login: 'claude-account' | 'api-key' | 'none' | 'unknown';
+  /** The account's email or plan, when Claude Code says. */
+  account?: string;
+  /** An Anthropic API key or other billing setting is set on this PC; the app removes it for the sessions it starts. */
+  apiKeyOnPc: boolean;
+  /** What to do, when the app can't start sessions yet. */
+  problem?: string;
 }
 
 export interface RepoCommit {

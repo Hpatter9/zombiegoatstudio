@@ -36,7 +36,9 @@ npm run dist:win   # Windows zip into release/ (unzip, run Zombie Goat Studio.ex
    - Repo info (0.3.0): each project's real name, description, engine and tech, version and icon are read from the
      repo itself (project.godot, package.json, README, icon files), along with recent commits, open pull requests and
      issues. Health counts commits as well as log entries.
-4. Claude Code launcher.
+4. **Claude Code launcher**: started in 0.6.0. Send to Claude on a backlog task or an art request starts a Claude Code
+   cloud session for the project's repo with Hunter's own Claude Code, signed in with his Claude account, so it runs on
+   his subscription. Follow-ups are sent from the Claude tab; replies are read on claude.ai/code.
 5. **Art**: started in 0.5.0. Art requests are read from the request list in each repo (`.studio/art/REQUESTS.md`,
    `docs/art-requests/REQUESTS.md`, or a path in project.json's `artRequests`) and shown on each project's Art tab and
    in the Art queue, with the art each finished request brought in. The Art tab's In the game view shows every image

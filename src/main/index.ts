@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { CHANNELS, EVENTS } from '../shared/api';
-import type { AppSettings, ProjectArtImages, ProjectArtRequests, ProjectInsight, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectSummary, RegisteredProject, RegisterResult } from '../shared/types';
+import type { AppSettings, ClaudeSetup, CloudSessionRecord, ProjectArtImages, ProjectArtRequests, ProjectInsight, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectSummary, RegisteredProject, RegisterResult } from '../shared/types';
 import { GitHubClient, GitHubError, parseRepoRef } from './github';
 import { nameFromFolder, PROJECT_COLORS, readSummaryFrom, scaffoldProject, starterFiles } from './project';
 import { applyEditTo, readFilesFrom } from './projectFiles';
@@ -16,6 +16,8 @@ import { ProjectWatcher } from './watcher';
 import { claudeActivity, clearCloudCache, remoteOf } from './claudeActivity';
 import { FolderReader, GitHubReader, InsightCache, readInsight, type RepoReader } from './insight';
 import { readArtRequests, readGameArt } from './art';
+import { checkSetup, findClaude, launchFolder, messageCloudSession, startCloudSession } from './claudeCli';
+import { promptTitle } from '../shared/prompts';
 import { IMAGE } from '../shared/art';
 import { readProjectJson } from '../shared/summary';
 import { addToday, moveToday, removeToday, resolveToday, withoutDone, type TodayEntry } from '../shared/today';
@@ -437,6 +439,68 @@ function registerIpc(): void {
   });
 
   ipcMain.handle(CHANNELS.claudeActivity, async () => claudeActivity(store.get().projects, await getClient()));
+
+  ipcMain.handle(CHANNELS.claudeSetup, async (): Promise<ClaudeSetup> => checkSetup(store.get().claudePath));
+  ipcMain.handle(CHANNELS.claudeChoosePath, async (_e, clear?: boolean): Promise<ClaudeSetup | null> => {
+    if (clear) {
+      await store.update((s) => delete s.claudePath);
+      return checkSetup();
+    }
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Where is Claude Code (claude.exe)?',
+      properties: ['openFile'],
+      filters: process.platform === 'win32' ? [{ name: 'Claude Code', extensions: ['exe', 'cmd'] }] : [],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths[0]) return null;
+    const chosen = r.filePaths[0];
+    await store.update((s) => (s.claudePath = chosen));
+    return checkSetup(chosen);
+  });
+  ipcMain.handle(CHANNELS.cloudSessions, async () => store.get().cloudSessions);
+  ipcMain.handle(CHANNELS.cloudStart, async (_e, projectPath: string, prompt: string, from?: { taskId?: string; requestId?: string }) => {
+    const p = registered(projectPath);
+    if (!p) throw new Error('That project is not registered.');
+    const setup = await checkSetup(store.get().claudePath);
+    if (setup.problem || !setup.path) throw new Error(setup.problem ?? 'Claude Code isn’t ready.');
+    let cwd = p.path;
+    if (p.github) {
+      const c = await getClient();
+      // ZGS_GIT_BASE lets a test run point git at a stand-in for github.com.
+      const base = process.env.ZGS_GIT_BASE || 'https://github.com';
+      const remote = `${base}/${p.github.owner}/${p.github.repo}.git`;
+      cwd = await launchFolder(path.join(app.getPath('userData'), 'launch'), p.github.owner, p.github.repo, p.github.branch, c?.accessToken ?? null, remote);
+    }
+    const s = await startCloudSession(setup.path, cwd, String(prompt));
+    const record: CloudSessionRecord = {
+      id: s.id,
+      url: s.url,
+      projectPath: p.path,
+      title: promptTitle(String(prompt)),
+      startedAt: new Date().toISOString(),
+      ...(typeof from?.taskId === 'string' ? { taskId: from.taskId } : {}),
+      ...(typeof from?.requestId === 'string' ? { requestId: from.requestId } : {}),
+      messages: [{ at: new Date().toISOString(), text: String(prompt).trim() }],
+    };
+    await store.update((st) => (st.cloudSessions = [record, ...st.cloudSessions.filter((x) => x.id !== record.id)].slice(0, 200)));
+    return record;
+  });
+  ipcMain.handle(CHANNELS.cloudSend, async (_e, sessionId: string, message: string) => {
+    const rec = store.get().cloudSessions.find((x) => x.id === sessionId);
+    if (!rec) throw new Error('The app didn’t start that session, so it can’t message it.');
+    const exe = await findClaude(store.get().claudePath);
+    if (!exe) throw new Error('Claude Code isn’t installed on this PC (or the app can’t find it).');
+    await messageCloudSession(exe, app.getPath('userData'), sessionId, String(message));
+    await store.update((st) => {
+      const r = st.cloudSessions.find((x) => x.id === sessionId);
+      r?.messages.push({ at: new Date().toISOString(), text: String(message).trim() });
+    });
+    return store.get().cloudSessions;
+  });
+  ipcMain.handle(CHANNELS.cloudForget, async (_e, sessionId: string) => {
+    await store.update((st) => (st.cloudSessions = st.cloudSessions.filter((x) => x.id !== sessionId)));
+    return store.get().cloudSessions;
+  });
 
   ipcMain.handle(CHANNELS.githubStatus, async (): Promise<GitHubStatus> => {
     const c = await getClient();

@@ -3,7 +3,7 @@
 
 import type { ProjectClaude } from './claude';
 import type { TodayEntry } from './today';
-import type { ProjectArtImages, ProjectArtRequests, ProjectInsight } from './types';
+import type { ClaudeSetup, CloudSessionRecord, ProjectArtImages, ProjectArtRequests, ProjectInsight } from './types';
 import type { AssetLibrary, EditResult, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectFiles, ProjectSummary, RegisterResult } from './types';
 
 export interface StudioApi {
@@ -33,6 +33,18 @@ export interface StudioApi {
   addGithubProject(repo: string, branch?: string): Promise<RegisterResult>;
   /** What Claude is doing in each project, in the cloud, keyed by project path. */
   claudeActivity(): Promise<Record<string, ProjectClaude>>;
+  /** Whether Claude Code is installed and signed in with Hunter's Claude account, so sessions use his subscription. */
+  claudeSetup(): Promise<ClaudeSetup>;
+  /** Asks where claude.exe is (or, with clear, goes back to looking for it). Null if the dialog was cancelled. */
+  claudeChoosePath(clear?: boolean): Promise<ClaudeSetup | null>;
+  /** Cloud sessions the app started, newest first. */
+  cloudSessions(): Promise<CloudSessionRecord[]>;
+  /** Starts a Claude Code cloud session on a project's repo with a prompt. Takes up to a minute or two. */
+  cloudStart(projectPath: string, prompt: string, from?: { taskId?: string; requestId?: string }): Promise<CloudSessionRecord>;
+  /** Sends a follow-up message to a session the app started. Gives back the session list. */
+  cloudSend(sessionId: string, message: string): Promise<CloudSessionRecord[]>;
+  /** Takes a session off the app's list (the session itself is not touched). */
+  cloudForget(sessionId: string): Promise<CloudSessionRecord[]>;
   /** Every project's art requests, from the request lists in its repo, keyed by project path. */
   artRequests(): Promise<Record<string, ProjectArtRequests>>;
   /**
@@ -82,6 +94,12 @@ export const CHANNELS = {
   claudeActivity: 'claude:activity',
   insights: 'projects:insights',
   artRequests: 'art:requests',
+  claudeSetup: 'claude:setup',
+  claudeChoosePath: 'claude:choosePath',
+  cloudSessions: 'cloud:sessions',
+  cloudStart: 'cloud:start',
+  cloudSend: 'cloud:send',
+  cloudForget: 'cloud:forget',
   artImages: 'art:images',
   refreshInsight: 'projects:refreshInsight',
   today: 'today:list',

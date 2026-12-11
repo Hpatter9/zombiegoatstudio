@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AssetLibrary, ProjectArtRequests, ProjectInsight, ProjectSummary, RegisterResult } from '@shared/types';
+import type { AssetLibrary, CloudSessionRecord, ProjectArtRequests, ProjectInsight, ProjectSummary, RegisterResult } from '@shared/types';
 import type { ProjectClaude } from '@shared/claude';
 import type { TodayEntry } from '@shared/today';
 import { TodayView } from './components/TodayView';
@@ -15,6 +15,10 @@ export function App() {
   const [rawProjects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [insights, setInsights] = useState<Record<string, ProjectInsight>>({});
   const [art, setArt] = useState<Record<string, ProjectArtRequests> | null>(null);
+  const [cloudSessions, setCloudSessions] = useState<CloudSessionRecord[]>([]);
+  useEffect(() => {
+    void window.studio.cloudSessions().then(setCloudSessions, () => undefined);
+  }, []);
   // Each card with what its repo says about it (name, icon, commits) and its art requests still to do.
   const projects = useMemo(
     () =>
@@ -261,6 +265,8 @@ export function App() {
             focusTask={view.task}
             focusRequest={view.request}
             art={art?.[current.path]}
+            sessions={cloudSessions}
+            onSessions={setCloudSessions}
             today={today}
             onToggleToday={(id, on) => void toggleToday(current.path, id, on)}
             onTab={(tab) => setView({ kind: 'project', path: current.path, tab })}

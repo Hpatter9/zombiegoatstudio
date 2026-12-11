@@ -26,12 +26,15 @@ export function ArtTab({
   fileLink,
   focus,
   onNotice,
+  onClaude,
 }: {
   projectPath: string;
   data: ProjectArtRequests | undefined;
   fileLink: FileLink;
   focus?: string;
   onNotice: (text: string, bad?: boolean) => void;
+  /** Starts a Claude session on a request. */
+  onClaude: (r: ArtRequest) => void;
 }) {
   const [view, setView] = useState<'requests' | 'game'>('requests');
   const [images, setImages] = useState<ProjectArtImages | null | undefined>(undefined);
@@ -71,7 +74,7 @@ export function ArtTab({
         </div>
       </div>
       {view === 'requests' ? (
-        <Requests data={data} inGame={images ? inGame : null} projectPath={projectPath} fileLink={fileLink} focus={focus} onNotice={onNotice} />
+        <Requests data={data} inGame={images ? inGame : null} projectPath={projectPath} fileLink={fileLink} focus={focus} onNotice={onNotice} onClaude={onClaude} />
       ) : (
         <GameArt images={images} error={imageError} projectPath={projectPath} fileLink={fileLink} />
       )}
@@ -86,6 +89,7 @@ function Requests({
   fileLink,
   focus,
   onNotice,
+  onClaude,
 }: {
   data: ProjectArtRequests | undefined;
   inGame: Set<string> | null;
@@ -93,6 +97,7 @@ function Requests({
   fileLink: FileLink;
   focus?: string;
   onNotice: (text: string, bad?: boolean) => void;
+  onClaude: (r: ArtRequest) => void;
 }) {
   const [filter, setFilter] = useState<ArtStatus | 'all' | 'todo'>('todo');
   const [query, setQuery] = useState('');
@@ -171,7 +176,7 @@ function Requests({
         <section key={gi} className="art-group">
           {g.name && <h3 className="art-group-name">{g.name}</h3>}
           {g.items.map((r) => (
-            <RequestCard key={r.id} r={r} inGame={inGame} projectPath={projectPath} fileLink={fileLink} focused={r.id === focus} onNotice={onNotice} />
+            <RequestCard key={r.id} r={r} inGame={inGame} projectPath={projectPath} fileLink={fileLink} focused={r.id === focus} onNotice={onNotice} onClaude={() => onClaude(r)} />
           ))}
         </section>
       ))}
@@ -209,6 +214,7 @@ function RequestCard({
   fileLink,
   focused,
   onNotice,
+  onClaude,
 }: {
   r: ArtRequest;
   inGame: Set<string> | null;
@@ -216,6 +222,7 @@ function RequestCard({
   fileLink: FileLink;
   focused: boolean;
   onNotice: (text: string, bad?: boolean) => void;
+  onClaude: () => void;
 }) {
   const [open, setOpen] = useState(focused);
   const ref = useRef<HTMLElement>(null);
@@ -298,6 +305,11 @@ function RequestCard({
                 ))}
             </div>
           )}
+          <div className="art-req-actions">
+            <button className="small" onClick={onClaude} title="Start a Claude cloud session on this request; you can edit the prompt first">
+              ✦ {r.status === 'drawn' ? 'Send to Claude to cut in' : r.status === 'done' ? 'Ask Claude to check it in the game' : 'Ask Claude to review it'}
+            </button>
+          </div>
           {source && (
             <a className="small" href={`${source}#L${r.line}`} target="_blank" rel="noreferrer">
               See it in {r.source} ↗

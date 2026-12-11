@@ -105,6 +105,10 @@ unassigned images alongside.
 
 ## Claude Code integration
 
+> **As built (0.6.0):** Hunter works in the cloud, so the app starts **cloud** sessions (`claude --cloud "<prompt>"`)
+> and sends follow-ups with `claude -p --cloud <session id>`, using his own Claude Code signed in with his Claude
+> account. The terminal and background modes below were not built. See DECISIONS, "Starting Claude from the app".
+
 Studio starts Claude Code sessions; it does not replace the Claude Code interface. Every session runs in the project's
 root folder, so CLAUDE.md and the Studio protocol load automatically.
 
