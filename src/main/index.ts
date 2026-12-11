@@ -13,10 +13,9 @@ import { GitHubSource, githubKey, LocalSource, type ProjectSource } from './sour
 import { samePath, SettingsStore } from './settings';
 import { TEMPLATES } from './templates';
 import { ProjectWatcher } from './watcher';
-import { claudeActivity, claudeHome, clearCloudCache, remoteOf } from './claudeActivity';
+import { claudeActivity, clearCloudCache, remoteOf } from './claudeActivity';
 import { FolderReader, GitHubReader, InsightCache, readInsight, type RepoReader } from './insight';
 import { readProjectJson } from '../shared/summary';
-import chokidar from 'chokidar';
 import { addToday, moveToday, removeToday, resolveToday, withoutDone, type TodayEntry } from '../shared/today';
 
 app.setName('Zombie Goat Studio');
@@ -207,22 +206,6 @@ async function isDir(p: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Tells the window when a local Claude Code session log changes, at most about once a second. */
-function watchClaudeLogs(): void {
-  let timer: NodeJS.Timeout | undefined;
-  const w = chokidar.watch(path.join(claudeHome(), 'projects'), {
-    ignoreInitial: true,
-    depth: 1,
-    ignored: (f: string, st?: { isFile(): boolean }) => !!st?.isFile() && !f.endsWith('.jsonl'),
-  });
-  w.on('all', () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => win?.webContents.send(EVENTS.claudeChanged), 1000);
-  });
-  w.on('error', () => undefined);
-  app.on('will-quit', () => void w.close());
 }
 
 /** Today, with each task read from its project's backlog. Each project's backlog is read once. */
@@ -497,7 +480,6 @@ app.whenReady().then(async () => {
   watchRegistered();
   createWindow();
   setInterval(() => void pollGitHub(), 45_000);
-  watchClaudeLogs();
   win?.on('focus', () => void pollGitHub());
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

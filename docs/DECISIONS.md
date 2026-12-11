@@ -83,6 +83,9 @@ Two sources, shown side by side on a project's Claude tab so they can be compare
 - **In the cloud:** the repo's `claude/` branches through GitHub, each with its newest commit, any open pull request,
   and the `Claude-Session:` link from the commit message. Working: pushed in the last 20 minutes. Checked at most every
   40 seconds per repo; commit details are cached by sha. Folder projects use their GitHub remote.
+- **0.4.0: cloud only.** Hunter works entirely in Claude Code's cloud sessions, so the "On this PC" source was
+  removed: the app no longer reads or watches the local session logs, and the Claude tab and Home panel show only
+  `claude/` branches.
 - Home has a "Claude right now" panel (anything from the last day, working first) and cards show "Claude working".
 - The Claude tab sits after Backlog, so the tab shortcuts are now Ctrl+1…6.
 

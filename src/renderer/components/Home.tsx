@@ -72,15 +72,14 @@ export function Home({ projects, claude, today, onOpen, onToday, onAdd }: Props)
     [projects],
   );
 
-  // Everything Claude has touched in the last day, across projects and both sources, newest first.
+  // Every claude/ branch pushed to in the last day, across projects, working ones first.
   const claudeNow = useMemo(() => {
-    const rows: { p: ProjectSummary; where: 'PC' | 'Cloud'; state: 'working' | 'waiting' | 'idle'; title: string; detail: string | null; at: string }[] = [];
+    const rows: { p: ProjectSummary; state: 'working' | 'waiting' | 'idle'; title: string; detail: string | null; at: string }[] = [];
     for (const p of projects ?? []) {
       const c = claude[p.path];
       if (!c) continue;
-      for (const s of c.local) if (s.state !== 'idle') rows.push({ p, where: 'PC', state: s.state, title: s.title, detail: s.lastAction, at: s.lastAt });
       for (const b of c.cloud)
-        if (b.state !== 'idle') rows.push({ p, where: 'Cloud', state: b.state, title: b.branch.replace(/^claude\//, ''), detail: b.message, at: b.date });
+        if (b.state !== 'idle') rows.push({ p, state: b.state, title: b.branch.replace(/^claude\//, ''), detail: b.message, at: b.date });
     }
     return rows.sort((a, b) => (a.state === 'working' ? 0 : 1) - (b.state === 'working' ? 0 : 1) || b.at.localeCompare(a.at)).slice(0, 8);
   }, [projects, claude]);
@@ -219,15 +218,14 @@ export function Home({ projects, claude, today, onOpen, onToday, onAdd }: Props)
               )}
               <h2 className="label-head">Claude right now</h2>
               {claudeNow.length === 0 ? (
-                <p className="muted small claude-quiet">No Claude sessions in the last day, on this PC or in the cloud.</p>
+                <p className="muted small claude-quiet">No Claude cloud sessions in the last day.</p>
               ) : (
                 <ol className="claude-now">
                   {claudeNow.map((r, i) => (
                     <li key={i}>
                       <button className="claude-now-item" onClick={() => onOpen(r.p.path, 'Claude')}>
                         <span className="claude-now-top">
-                          <ClaudeBadge state={r.state} label={r.state === 'waiting' ? (r.where === 'PC' ? 'Waiting' : 'Pushed') : undefined} />
-                          <span className="chip">{r.where}</span>
+                          <ClaudeBadge state={r.state} label={r.state === 'waiting' ? 'Pushed' : undefined} />
                           <span className="spacer" />
                           <span className="muted small">{agoTime(r.at)}</span>
                         </span>

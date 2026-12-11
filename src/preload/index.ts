@@ -30,11 +30,6 @@ const api: StudioApi = {
     ipcRenderer.on(EVENTS.todayChanged, handler);
     return () => ipcRenderer.removeListener(EVENTS.todayChanged, handler);
   },
-  onClaudeChanged: (listener) => {
-    const handler = () => listener();
-    ipcRenderer.on(EVENTS.claudeChanged, handler);
-    return () => ipcRenderer.removeListener(EVENTS.claudeChanged, handler);
-  },
   onProjectChanged: (listener) => {
     const handler = (_e: unknown, projectPath: string) => listener(projectPath);
     ipcRenderer.on(EVENTS.projectChanged, handler);

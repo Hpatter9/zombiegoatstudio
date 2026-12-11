@@ -348,6 +348,7 @@ button.small-btn { padding: 4px 12px; font-size: 12.5px; }
 .claude-state.idle { color: var(--faint); }
 @keyframes claude-pulse { 50% { box-shadow: 0 0 0 6px rgba(217, 162, 255, 0); transform: scale(0.85); } }
 .claude-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+.claude-cols.one { grid-template-columns: minmax(0, 820px); }
 @media (max-width: 1100px) { .claude-cols { grid-template-columns: 1fr; } }
 .claude-col { display: flex; flex-direction: column; gap: 10px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 14px; }
 .claude-col-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }

@@ -31,10 +31,9 @@ export interface StudioApi {
   githubListRepos(): Promise<GitHubRepoChoice[]>;
   /** Registers a GitHub repo (owner/name or a github.com link) as a project, on its default branch unless one is given. */
   addGithubProject(repo: string, branch?: string): Promise<RegisterResult>;
-  /** What Claude is doing in each project, on this PC and in the cloud, keyed by project path. */
+  /** What Claude is doing in each project, in the cloud, keyed by project path. */
   claudeActivity(): Promise<Record<string, ProjectClaude>>;
   /** Called when a local Claude Code session log changes. Returns a function that stops listening. */
-  onClaudeChanged(listener: () => void): () => void;
   /** What each project's repo says about it (real name, icon, tech, commits, pull requests), keyed by project path. */
   insights(): Promise<Record<string, ProjectInsight>>;
   /** Forgets what was read from one project's repo, so the next insights() reads it again. */
@@ -57,7 +56,6 @@ export interface StudioApi {
 /** Events the main process sends to the renderer. */
 export const EVENTS = {
   projectChanged: 'projects:changed',
-  claudeChanged: 'claude:changed',
   todayChanged: 'today:changed',
 } as const;
 
@@ -84,4 +82,4 @@ export const CHANNELS = {
   todayRemove: 'today:remove',
   todayMove: 'today:move',
   todayClear: 'today:clear',
-} as const satisfies Record<Exclude<keyof StudioApi, 'onProjectChanged' | 'onClaudeChanged' | 'onTodayChanged'>, string>;
+} as const satisfies Record<Exclude<keyof StudioApi, 'onProjectChanged' | 'onTodayChanged'>, string>;

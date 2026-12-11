@@ -130,7 +130,7 @@ export function App() {
 
   const open = (path: string, tab: Tab = 'Overview', task?: string) => setView({ kind: 'project', path, tab, task });
 
-  // What Claude is doing: read now, when a local session log or a project changes, and every 20 seconds.
+  // What Claude is doing: read now, when a project changes, and every 20 seconds.
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -139,12 +139,10 @@ export function App() {
         .then((a) => alive && setClaude(a))
         .catch(() => undefined);
     void load();
-    const stopA = window.studio.onClaudeChanged(() => void load());
     const stopB = window.studio.onProjectChanged(() => void load());
     const t = setInterval(() => document.visibilityState === 'visible' && void load(), 20_000);
     return () => {
       alive = false;
-      stopA();
       stopB();
       clearInterval(t);
     };

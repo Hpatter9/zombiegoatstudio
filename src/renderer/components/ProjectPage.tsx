@@ -239,8 +239,8 @@ export function Missing({ file }: { file: string }) {
   );
 }
 
-/** How many of Claude's sessions on this project are working right now, here or in the cloud. */
+/** How many of Claude's cloud sessions on this project are working right now. */
 export function working(c: ProjectClaude | undefined): number {
   if (!c) return 0;
-  return c.local.filter((s) => s.state === 'working').length + c.cloud.filter((b) => b.state === 'working').length;
+  return c.cloud.filter((b) => b.state === 'working').length;
 }

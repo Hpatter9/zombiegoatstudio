@@ -31,41 +31,20 @@ afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-async function session(folderName: string, cwd: string, id: string, recs: object[], mtimeMinAgo: number) {
-  const d = path.join(dir, 'home', 'projects', folderName);
-  await fs.mkdir(d, { recursive: true });
-  const f = path.join(d, `${id}.jsonl`);
-  await fs.writeFile(f, recs.map((r) => JSON.stringify({ cwd, gitBranch: 'main', ...r })).join('\n') + '\n');
-  const t = new Date(NOW - mtimeMinAgo * 60_000);
-  await fs.utimes(f, t, t);
-}
-
 describe('claudeActivity', () => {
-  it('matches local sessions to folder and GitHub projects, and reads claude/ branches', async () => {
-    // A folder project whose remote is the mechs repo, and a clone of it elsewhere.
+  it('reads claude/ branches for folder and GitHub projects', async () => {
+    // A folder project whose remote is the mechs repo.
     const proj = path.join(dir, 'scrapfall');
-    const clone = path.join(dir, 'other-clone');
-    for (const p of [proj, clone]) {
-      await fs.mkdir(path.join(p, '.git'), { recursive: true });
-      await fs.writeFile(path.join(p, '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/Hpatter9/mechs.git\n');
-    }
-    await session('-scrapfall', path.join(proj, 'scripts'), 'a', [
-      { type: 'user', timestamp: at(3), message: { content: 'Tune the parry window' } },
-      { type: 'assistant', timestamp: at(1), message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'tools/check.sh', description: 'Check scripts' } }] } },
-    ], 1);
-    await session('-other-clone', clone, 'b', [{ type: 'user', timestamp: at(90), message: { content: 'Old question' } }], 90);
-    await session('-unrelated', path.join(dir, 'unrelated'), 'c', [{ type: 'user', timestamp: at(2), message: { content: 'Not ours' } }], 2);
-
+    await fs.mkdir(path.join(proj, '.git'), { recursive: true });
+    await fs.writeFile(path.join(proj, '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/Hpatter9/mechs.git\n');
     const client = new GitHubClient('test-token', gh.url);
     const projects = [
       { path: proj, addedAt: '' },
       { path: 'github:hpatter9/mechs', addedAt: '', github: { owner: 'Hpatter9', repo: 'mechs', branch: 'main' } },
     ];
-    const r = await claudeActivity(projects, client, { home: path.join(dir, 'home'), now: NOW });
+    const r = await claudeActivity(projects, client, { now: NOW });
 
     const folder = r[proj];
-    expect(folder.local.map((s) => s.id)).toEqual(['a']);
-    expect(folder.local[0]).toMatchObject({ state: 'working', lastAction: 'Check scripts', title: 'Tune the parry window' });
     expect(folder.repo).toBe('Hpatter9/mechs');
     expect(folder.cloud.map((b) => [b.branch, b.state])).toEqual([
       ['claude/boss-intro', 'working'],
@@ -73,8 +52,8 @@ describe('claudeActivity', () => {
     ]);
     expect(folder.cloud[0]).toMatchObject({ sessionUrl: 'https://claude.ai/code/session_boss', pr: { number: 7, draft: true }, message: 'Add boss intro' });
 
-    // The GitHub project sees sessions from any clone of its repo, not the unrelated one.
-    expect(r['github:hpatter9/mechs'].local.map((s) => s.id).sort()).toEqual(['a', 'b']);
+    expect(r['github:hpatter9/mechs'].cloud.map((b) => b.branch)).toEqual(['claude/boss-intro', 'claude/old-work']);
+    expect(r[proj]).not.toHaveProperty('local');
     // Commit details are looked up once per branch, not once per project.
     expect(gh.state.commitLookups).toBe(2);
   });
@@ -82,8 +61,8 @@ describe('claudeActivity', () => {
   it('explains an empty cloud view', async () => {
     const plain = path.join(dir, 'plain');
     await fs.mkdir(plain);
-    const r = await claudeActivity([{ path: plain, addedAt: '' }], null, { home: path.join(dir, 'nohome'), now: NOW });
-    expect(r[plain]).toMatchObject({ local: [], cloud: [], repo: null });
+    const r = await claudeActivity([{ path: plain, addedAt: '' }], null, { now: NOW });
+    expect(r[plain]).toMatchObject({ cloud: [], repo: null });
     expect(r[plain].cloudNote).toMatch(/no GitHub remote/);
   });
 });

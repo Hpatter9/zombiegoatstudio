@@ -26,8 +26,8 @@ npm run dist:win   # Windows zip into release/ (unzip, run Zombie Goat Studio.ex
    when they change on disk.
    - Projects can come from GitHub instead of a folder: edits are saved as small commits, and the app checks for
      new pushes every 45 seconds.
-   - Claude activity: what Claude is doing in each project, from local Claude Code session logs and from `claude/`
-     branches on GitHub, side by side on a Claude tab and in a "Claude right now" panel on Home.
+   - Claude activity: what Claude is doing in each project, from the `claude/` branches its cloud sessions push to on
+     GitHub, on a Claude tab and in a "Claude right now" panel on Home. (Local session logs were read too until 0.4.0.)
    - UI pass: project health, a home dashboard with totals and recent activity, a board view for the backlog, a Ctrl+K
      command menu and keyboard shortcuts (press `?` in the app).
 3. **Today view**: done. Pick tasks from any backlog (Add to Today on a task, or + Add tasks on the Today screen).
