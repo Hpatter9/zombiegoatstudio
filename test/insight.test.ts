@@ -130,3 +130,66 @@ describe('reading a repo for the app', () => {
     expect(i.commitDays).toHaveLength(14);
   });
 });
+
+describe('big repos', () => {
+  it('finds the name, type and icon even when the file listing is cut short by a huge folder', async () => {
+    // Like chronos-godot: a big folder that sorts first, and the Godot project inside a subfolder.
+    await fs.mkdir(path.join(dir, 'assets-huge'), { recursive: true });
+    for (let n = 0; n < 60; n++) await fs.writeFile(path.join(dir, 'assets-huge', `f${n}.png.import`), '');
+    await fs.mkdir(path.join(dir, 'game', 'aaa-many'), { recursive: true });
+    for (let n = 0; n < 60; n++) await fs.writeFile(path.join(dir, 'game', 'aaa-many', `f${n}.tres`), '');
+    await fs.writeFile(path.join(dir, 'game', 'project.godot'), '[application]\nconfig/name="Chronos Settlement"\nconfig/icon="res://icon.svg"\n');
+    await fs.writeFile(path.join(dir, 'game', 'icon.svg'), SVG);
+    await fs.writeFile(path.join(dir, 'README.md'), '# Chronos Settlement\n\nA town builder.\n');
+
+    const reader = new FolderReader(dir, null, null, { maxFiles: 30 });
+    const i = await readInsight(reader, readProjectJson({ name: 'Chronos godot', type: 'game' }, 'chronos-godot'), 'chronos-godot', icon, NOW);
+    expect(i).toMatchObject({ name: 'Chronos Settlement', type: 'game', iconPath: 'game/icon.svg', description: 'A town builder.' });
+  });
+
+  it('like legends: package.json at the root after big folders', async () => {
+    for (const d of ['art-source', 'docs']) {
+      await fs.mkdir(path.join(dir, d), { recursive: true });
+      for (let n = 0; n < 40; n++) await fs.writeFile(path.join(dir, d, `x${n}.png`), '');
+    }
+    await fs.mkdir(path.join(dir, 'docs', 'store'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'docs', 'store', 'icon-512.png'), 'png');
+    await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ name: 'legends-of-the-fall', productName: 'Legends of the Last Keep', dependencies: { 'pixi.js': '8' } }));
+    const reader = new FolderReader(dir, null, null, { maxFiles: 30 });
+    const i = await readInsight(reader, readProjectJson({ name: 'Legends of the fall' }, 'legends-of-the-fall'), 'legends-of-the-fall', icon, NOW);
+    expect(i).toMatchObject({ name: 'Legends of the Last Keep', type: 'game', iconPath: 'docs/store/icon-512.png' });
+  });
+});
+
+describe('folder behind GitHub', () => {
+  it('says so when GitHub has a commit the folder lacks, and stays quiet without git', async () => {
+    const client = new GitHubClient('test-token', gh.url);
+    const remote = { owner: 'Hpatter9', repo: 'chronos-godot' };
+    const notRepo = await readInsight(new FolderReader(dir, remote, client), null, 'x', icon, NOW);
+    expect(notRepo.behind).toBeUndefined();
+
+    await fs.writeFile(path.join(dir, 'README.md'), '# X\n');
+    const g = (...a: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=H', '-c', 'user.email=h@example.com', ...a]);
+    g('init', '-q');
+    g('add', '.');
+    g('commit', '-q', '-m', 'local');
+    const i = await readInsight(new FolderReader(dir, remote, client), null, 'x', icon, NOW);
+    expect(i.behind).toBe(true);
+    expect(i.nameSource).toBe('README.md');
+  });
+});
+
+describe('placeholder names', () => {
+  it('replaces the repo-made name even when the folder on this PC is named differently', async () => {
+    await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify({ productName: 'Legends of the Last Keep' }));
+    const pj = readProjectJson({ id: 'legends-of-the-fall', name: 'Legends of the fall' }, 'Legends');
+    const i = await readInsight(new FolderReader(dir, null, null), pj, 'Legends', icon, NOW);
+    expect(i).toMatchObject({ name: 'Legends of the Last Keep', nameFromRepo: true, nameSource: 'package.json' });
+  });
+
+  it('keeps a name Hunter chose, even one that differs only in capitals from the id', async () => {
+    await fs.writeFile(path.join(dir, 'project.godot'), '[application]\nconfig/name="Scrap Fall"\n');
+    const i = await readInsight(new FolderReader(dir, null, null), readProjectJson({ id: 'scrapfall', name: 'SCRAPFALL' }, 'mechs'), 'mechs', icon, NOW);
+    expect(i).toMatchObject({ name: 'SCRAPFALL', nameFromRepo: false, nameSource: '.studio/project.json' });
+  });
+});

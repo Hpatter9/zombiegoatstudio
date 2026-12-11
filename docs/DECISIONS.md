@@ -129,3 +129,13 @@ The Studio files say where a project stands; the repo says what it is and how bu
   3 minutes.
 - **Template status:** the starter Now line ("Registered with Zombie Goat Studio…") counts as not written: cards show
   the repo's description instead, and the Overview asks for a real one.
+- **Placeholder names (0.3.1):** a name counts as the placeholder when it equals the title of its own project.json
+  `id` (exact, so "SCRAPFALL" with id "scrapfall" counts as chosen), or the title of the folder's name. The id check
+  matters because a project registered from GitHub and later used from a folder with a different name still has
+  the repo-made name.
+- **Folder listing (0.3.1):** level by level, keeping only files that can matter (possible icons, project.godot,
+  package.json, READMEs, one file per telling extension), so big art or docs folders can't hide them. package.json,
+  the README and the icon named by project.godot or project.json are also read directly.
+- **Behind GitHub (0.3.1):** for a folder with a GitHub remote, if GitHub's default-branch head is a commit the
+  folder's repo doesn't have, the card and project page say so and suggest a pull. Projects page "About" says where
+  the name and icon were read from, with a Read the repo again button.

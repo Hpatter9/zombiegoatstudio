@@ -493,3 +493,7 @@ a.hero-stat:hover, button.hero-stat:hover { border-color: var(--line); }
 .stat-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel .status-section { align-self: stretch; width: auto; }
 .hero-name { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.chip.warn { color: #f3c969; border-color: rgba(243, 201, 105, 0.45); }
+.repo-note.warn { background: rgba(243, 201, 105, 0.08); border-color: rgba(243, 201, 105, 0.35); color: #eadbb4; }
+.repo-note code { font-family: var(--mono); font-size: 12px; }
+.source-line { margin: 0; }

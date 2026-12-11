@@ -189,6 +189,12 @@ const ICON_DIR = /(^|\/)(icon|icons|appicon\.appiconset)\//i;
 const SKIP_DIR = /(^|\/)(node_modules|\.git|\.godot|\.import|samples?|notes|originals?|refs?|references?|tests?|fixtures|vendor|addons|third[-_]?party|dist|out|build|release|coverage|android\/app\/build)\//i;
 const BAD_WORD = /(background|foreground|mask|mono|small|16|32|tray|notification|splash)/i;
 
+/** Whether a path could be the project icon (before ranking). */
+export function maybeIcon(p: string): boolean {
+  if (!ICON_EXT.test(p) || SKIP_DIR.test(p)) return false;
+  return ICON_NAME.test(p.slice(p.lastIndexOf('/') + 1)) || ICON_DIR.test(p);
+}
+
 /**
  * The likely project icons, best first. `explicit` is a repo-relative path from project.json, and `godotIcon` the
  * res:// icon of a project.godot found at `godotDir`.

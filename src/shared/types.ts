@@ -110,6 +110,10 @@ export interface ProjectInsight {
   name: string;
   /** True when `name` came from the repo and differs from project.json. */
   nameFromRepo: boolean;
+  /** The file the name was read from, like "game/project.godot" or ".studio/project.json". */
+  nameSource: string;
+  /** A folder project only: GitHub has commits this folder doesn't have yet (it needs a pull). */
+  behind?: boolean;
   type: ProjectType;
   typeFromRepo: boolean;
   description?: string;

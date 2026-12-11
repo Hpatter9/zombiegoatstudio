@@ -21,6 +21,7 @@ export function OverviewTab({ files, summary, edit, onTab }: Props) {
   const status = files.status === null ? null : parseStatus(files.status);
   const entries = files.log === null ? [] : parseLog(files.log).slice(0, 3);
   const i = summary.insight;
+  const [refreshing, setRefreshing] = useState(false);
   const open = files.backlog === null ? [] : parseBacklog(files.backlog).groups.flatMap((g) => g.tasks.filter((t) => !t.done)).slice(0, 6);
   return (
     <div className="overview">
@@ -108,6 +109,25 @@ export function OverviewTab({ files, summary, edit, onTab }: Props) {
             </div>
           )}
           {i?.problem && <p className="bad-text small">Part of the repo could not be read: {i.problem}</p>}
+          {i && (
+            <p className="muted small source-line">
+              Read from {summary.github ? 'GitHub' : 'this folder'}. Name from {i.nameSource}
+              {i.iconPath ? `, icon from ${i.iconPath}` : ', no icon found'}.
+            </p>
+          )}
+          <div>
+            <button
+              className="small-btn"
+              disabled={refreshing}
+              onClick={async () => {
+                setRefreshing(true);
+                await window.studio.refreshInsight(summary.path).catch(() => undefined);
+                setTimeout(() => setRefreshing(false), 1500);
+              }}
+            >
+              {refreshing ? 'Reading…' : 'Read the repo again'}
+            </button>
+          </div>
         </section>
 
         {i?.pulls && (

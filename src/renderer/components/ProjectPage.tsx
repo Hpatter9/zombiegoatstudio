@@ -121,6 +121,17 @@ export function ProjectPage({ summary, claude, tab, focusTask, today, onToggleTo
             </button>
           </div>
         </header>
+        {i?.behind && (
+          <div className="repo-note warn">
+            <span>
+              <strong>This folder is behind GitHub.</strong> GitHub has commits it doesn't have yet, so what you see here is out of date. Pull in
+              the folder (in GitHub Desktop, or <code>git pull</code>) and it updates on its own.
+            </span>
+            <button className="small-btn" onClick={() => void window.studio.openFolder(summary.path)}>
+              Open folder
+            </button>
+          </div>
+        )}
         {i && p && (i.nameFromRepo || i.typeFromRepo) && summary.found && (
           <div className="repo-note">
             <span>

@@ -37,6 +37,8 @@ export interface StudioApi {
   onClaudeChanged(listener: () => void): () => void;
   /** What each project's repo says about it (real name, icon, tech, commits, pull requests), keyed by project path. */
   insights(): Promise<Record<string, ProjectInsight>>;
+  /** Forgets what was read from one project's repo, so the next insights() reads it again. */
+  refreshInsight(projectPath: string): Promise<void>;
   /** The Today list, each task read from its project's backlog. */
   today(): Promise<TodayEntry[]>;
   /** Adds a backlog task to Today (once). Each Today call gives back the list as it now is. */
@@ -76,6 +78,7 @@ export const CHANNELS = {
   addGithubProject: 'github:addProject',
   claudeActivity: 'claude:activity',
   insights: 'projects:insights',
+  refreshInsight: 'projects:refreshInsight',
   today: 'today:list',
   todayAdd: 'today:add',
   todayRemove: 'today:remove',

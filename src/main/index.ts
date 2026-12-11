@@ -299,6 +299,13 @@ function registerIpc(): void {
   });
 
   ipcMain.handle(CHANNELS.today, () => todayEntries());
+  ipcMain.handle(CHANNELS.refreshInsight, async (_e, projectPath: string) => {
+    const p = registered(projectPath);
+    if (!p) return;
+    insightCache.drop(p.path);
+    if (p.github) await ((await sourceFor(p)) as GitHubSource).refresh(true).catch(() => undefined);
+    notifyChanged(p.path);
+  });
   ipcMain.handle(CHANNELS.insights, async () => {
     const out: Record<string, ProjectInsight> = {};
     await Promise.all(

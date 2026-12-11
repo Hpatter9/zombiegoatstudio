@@ -13,6 +13,7 @@ import {
   detectType,
   findGodotProject,
   iconCandidates,
+  maybeIcon,
   parseGodot,
   parsePackageJson,
   titleFromSlug,
@@ -32,7 +33,15 @@ export interface RepoReader {
   commits(): Promise<RepoCommit[]>;
   pulls(): Promise<RepoPull[] | null>;
   /** Open issues not counting pull requests, and the repo's web address, when known. */
-  meta(): Promise<{ openIssues?: number; url?: string; description?: string }>;
+  meta(): Promise<Meta>;
+}
+
+export interface Meta {
+  openIssues?: number;
+  url?: string;
+  description?: string;
+  /** A folder only: GitHub's branch head is a commit the folder doesn't have. */
+  behind?: boolean;
 }
 
 /** Turns icon bytes into a small data: URL, or null if it can't. */
@@ -55,11 +64,12 @@ export async function readInsight(reader: RepoReader, project: ProjectJson | nul
 
   const paths = await soft(reader.list(), [] as string[]);
   const godotPath = findGodotProject(paths);
-  const readmePath = paths.find((p) => /^readme(\.md|\.markdown|\.txt)?$/i.test(p));
+  // The files at the root are read directly too, in case the listing was cut short.
+  const readmePath = paths.find((p) => /^readme(\.md|\.markdown|\.txt)?$/i.test(p)) ?? 'README.md';
   const [godotText, pkgText, readme] = await Promise.all([
-    godotPath ? soft(reader.read(godotPath), null) : null,
-    paths.includes('package.json') ? soft(reader.read('package.json'), null) : null,
-    readmePath ? soft(reader.read(readmePath), null) : null,
+    godotPath ? soft(reader.read(godotPath), null) : soft(reader.read('project.godot'), null),
+    soft(reader.read('package.json'), null),
+    soft(reader.read(readmePath), null),
   ]);
   const facts: RepoFacts = {
     godot: godotText ? parseGodot(godotText) : undefined,
@@ -69,10 +79,15 @@ export async function readInsight(reader: RepoReader, project: ProjectJson | nul
   };
 
   // project.json wins once Hunter has named the project; the name made from the folder is only a placeholder.
+  // A new project.json gets id = slug of the name and name = title of the folder or repo name, so a name that is
+  // still the title of its own id (or of this folder's name) was never chosen by Hunter. Compared exactly, so
+  // "SCRAPFALL" (id "scrapfall") counts as chosen.
   const placeholder = titleFromSlug(baseName);
   const own = project?.name?.trim();
-  const untouched = !own || own.toLowerCase() === placeholder.toLowerCase();
+  const fromId = typeof project?.id === 'string' && project.id ? titleFromSlug(project.id) : null;
+  const untouched = !own || own === placeholder || own === fromId;
   const detected = detectName(facts);
+  const detectedFrom = facts.godot?.name ? godotPath ?? 'project.godot' : facts.pkg?.title ? 'package.json' : readmePath;
   const name = untouched && detected ? detected : own || detected || placeholder;
   const detectedType = detectType(facts);
   const type = untouched && paths.length ? detectedType : (project?.type ?? detectedType);
@@ -83,7 +98,10 @@ export async function readInsight(reader: RepoReader, project: ProjectJson | nul
   let iconPath: string | undefined;
   const explicit = typeof project?.icon === 'string' ? project.icon : undefined;
   const godotDir = godotPath?.includes('/') ? godotPath.slice(0, godotPath.lastIndexOf('/')) : '';
-  for (const rel of iconCandidates(paths, { explicit, godotIcon: facts.godot?.icon, godotDir }).slice(0, 4)) {
+  // The icon project.json or project.godot names is tried first even if the listing missed it.
+  const named = [explicit, facts.godot?.icon?.startsWith('res://') ? (godotDir ? godotDir + '/' : '') + facts.godot.icon.slice(6) : undefined];
+  const tries = [...new Set([...named.filter((x): x is string => !!x), ...iconCandidates(paths, { explicit, godotIcon: facts.godot?.icon, godotDir })])];
+  for (const rel of tries.slice(0, 5)) {
     const bytes = await soft(reader.bytes(rel), null);
     if (!bytes || bytes.length === 0 || bytes.length > MAX_ICON_BYTES) continue;
     const url = makeIcon(bytes, rel.slice(rel.lastIndexOf('.') + 1).toLowerCase());
@@ -98,6 +116,8 @@ export async function readInsight(reader: RepoReader, project: ProjectJson | nul
   return {
     name,
     nameFromRepo: !!own && name !== own,
+    nameSource: untouched && detected ? detectedFrom : '.studio/project.json',
+    behind: meta.behind,
     type,
     typeFromRepo: !!project && type !== project.type,
     description: detectDescription(facts) ?? meta.description,
@@ -120,30 +140,45 @@ export async function readInsight(reader: RepoReader, project: ProjectJson | nul
 }
 
 /** Folders never worth listing when looking for icons and manifests. */
-const SKIP = new Set(['node_modules', '.git', '.godot', '.import', 'dist', 'out', 'build', 'release', '.venv', 'venv', '__pycache__', 'obj', 'bin', '.gradle', 'Library', 'Temp', '.next', 'coverage']);
+const SKIP = new Set(['node_modules', '.git', '.godot', '.import', 'Pods', 'DerivedData', 'dist', 'out', 'build', 'release', '.venv', 'venv', '__pycache__', 'obj', 'bin', '.gradle', 'Library', 'Temp', '.next', 'coverage']);
 
-/** Lists a folder's files a few levels deep, skipping build output and dependencies. */
-export async function listFolder(root: string, maxDepth = 5, maxFiles = 20_000): Promise<string[]> {
+/** Extensions that tell what a project is written in; one file of each is enough. */
+const TELLING_EXT = /\.(cs|gd|py|html|ts|js)$/i;
+
+/**
+ * Lists the files of a folder that say what the project is: possible icons, project.godot, package.json, READMEs and
+ * one file per telling extension. Goes level by level (files near the top first), skips build output and
+ * dependencies, and stops after `maxFiles` kept files or `maxVisits` entries, so a huge art folder can't hide the rest.
+ */
+export async function listFolder(root: string, maxDepth = 6, maxFiles = 5000, maxVisits = 300_000): Promise<string[]> {
   const out: string[] = [];
-  const walk = async (rel: string, depth: number) => {
-    if (out.length >= maxFiles) return;
-    let entries: import('node:fs').Dirent[];
-    try {
-      entries = await fs.readdir(path.join(root, rel), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) {
-        if (depth < maxDepth && !SKIP.has(e.name)) await walk(r, depth + 1);
-      } else if (e.isFile()) {
-        out.push(r);
-        if (out.length >= maxFiles) return;
+  const seenExt = new Set<string>();
+  let visits = 0;
+  let level = [''];
+  for (let depth = 0; depth <= maxDepth && level.length; depth++) {
+    const next: string[] = [];
+    for (const rel of level) {
+      let entries: import('node:fs').Dirent[];
+      try {
+        entries = await fs.readdir(path.join(root, rel), { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const e of entries) {
+        if (++visits > maxVisits || out.length >= maxFiles) return out;
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) {
+          if (!SKIP.has(e.name) && !e.name.startsWith('.')) next.push(r);
+        } else if (e.isFile()) {
+          const ext = TELLING_EXT.exec(e.name)?.[1]?.toLowerCase();
+          const keep = maybeIcon(r) || /^(project\.godot|package\.json)$/.test(e.name) || /^readme(\.\w+)?$/i.test(e.name) || (ext && !seenExt.has(ext));
+          if (ext) seenExt.add(ext);
+          if (keep) out.push(r);
+        }
       }
     }
-  };
-  await walk('', 0);
+    level = next;
+  }
   return out;
 }
 
@@ -176,13 +211,14 @@ export class FolderReader implements RepoReader {
     private readonly root: string,
     private readonly remote: { owner: string; repo: string } | null,
     private readonly client: GitHubClient | null,
+    private readonly opts: { maxFiles?: number } = {},
   ) {}
 
   async stamp(): Promise<string | null> {
     return null;
   }
   list(): Promise<string[]> {
-    return listFolder(this.root);
+    return listFolder(this.root, 5, this.opts.maxFiles);
   }
   async read(rel: string): Promise<string | null> {
     return fs.readFile(path.join(this.root, ...rel.split('/')), 'utf8').catch(() => null);
@@ -199,12 +235,24 @@ export class FolderReader implements RepoReader {
     if (!this.remote || !this.client) return null;
     return this.client.openPulls(this.remote.owner, this.remote.repo);
   }
-  async meta(): Promise<{ openIssues?: number; url?: string; description?: string }> {
+  async meta(): Promise<Meta> {
     if (!this.remote) return {};
     if (!this.client) return { url: `https://github.com/${this.remote.owner}/${this.remote.repo}` };
     const r = await this.client.repo(this.remote.owner, this.remote.repo);
-    return { openIssues: r.openIssues, url: r.url, description: r.description || undefined };
+    const head = await this.client.head(this.remote.owner, this.remote.repo, r.defaultBranch).catch(() => null);
+    const has = head ? await hasCommit(this.root, head) : null;
+    const behind = has === null ? undefined : !has;
+    return { openIssues: r.openIssues, url: r.url, description: r.description || undefined, behind };
   }
+}
+
+const git = (root: string, args: string[]) =>
+  new Promise<boolean>((resolve) => execFile('git', ['-C', root, ...args], { timeout: 5000, windowsHide: true }, (err) => resolve(!err)));
+
+/** Whether a folder's git repo has a commit (on any branch). Null when git or the repo can't be used. */
+export async function hasCommit(root: string, sha: string): Promise<boolean | null> {
+  if (!(await git(root, ['rev-parse', '--git-dir']))) return null;
+  return git(root, ['cat-file', '-e', `${sha}^{commit}`]);
 }
 
 /** A repo on GitHub, read at the branch head. The file tree is fetched once per head. */
@@ -250,7 +298,7 @@ export class GitHubReader implements RepoReader {
   pulls(): Promise<RepoPull[] | null> {
     return this.client.openPulls(this.owner, this.repo);
   }
-  async meta(): Promise<{ openIssues?: number; url?: string; description?: string }> {
+  async meta(): Promise<Meta> {
     const r = await this.client.repo(this.owner, this.repo);
     return { openIssues: r.openIssues, url: r.url, description: r.description || undefined };
   }

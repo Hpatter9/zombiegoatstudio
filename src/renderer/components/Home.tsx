@@ -397,6 +397,11 @@ function Card({ p, claudeWorking, onOpen }: { p: ProjectSummary; claudeWorking: 
                 ⇅ {pulls} PR{pulls === 1 ? '' : 's'}
               </span>
             )}
+            {i?.behind && (
+              <span className="chip warn" title="GitHub has commits this folder doesn't have. Pull in the folder to see the latest here.">
+                ⚠ Behind GitHub
+              </span>
+            )}
             {!!i?.openIssues && <span className="chip">{i.openIssues} issue{i.openIssues === 1 ? '' : 's'}</span>}
             {p.openArt > 0 && <span className="chip art">🎨 {p.openArt} art</span>}
             {claudeWorking > 0 && (
