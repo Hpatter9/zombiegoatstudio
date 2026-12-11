@@ -30,7 +30,9 @@ npm run dist:win   # Windows zip into release/ (unzip, run Zombie Goat Studio.ex
      branches on GitHub, side by side on a Claude tab and in a "Claude right now" panel on Home.
    - UI pass: project health, a home dashboard with totals and recent activity, a board view for the backlog, a Ctrl+K
      command menu and keyboard shortcuts (press `?` in the app).
-3. Today view.
+3. **Today view**: done. Pick tasks from any backlog (Add to Today on a task, or + Add tasks on the Today screen).
+   Ticking one there ticks it in the project's BACKLOG.md; Open in backlog jumps to the task. Home shows Today too.
+   The version number is shown under the app's name in the sidebar.
 4. Claude Code launcher.
 5. Art pipeline.
 

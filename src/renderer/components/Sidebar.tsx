@@ -12,16 +12,22 @@ interface Props {
   onPalette(): void;
   onGitHub(): void;
   onHelp(): void;
+  todayLeft: number;
 }
 
-export function Sidebar({ projects, libraries, view, onView, onAddProject, onAddLibrary, onRemoveLibrary, onPalette, onGitHub, onHelp }: Props) {
+export function Sidebar({ projects, libraries, view, onView, onAddProject, onAddLibrary, onRemoveLibrary, onPalette, onGitHub, onHelp, todayLeft }: Props) {
   const is = (k: View['kind'], path?: string) => view.kind === k && (path === undefined || (view.kind === 'project' && view.path === path));
   return (
     <nav className="sidebar">
       <div className="brand">
         <span className="brand-mark">🐐</span>
-        <span>
-          Zombie Goat <span className="muted">Studio</span>
+        <span className="brand-name">
+          <span>
+            Zombie Goat <span className="muted">Studio</span>
+          </span>
+          <span className="version" title="App version">
+            v{__APP_VERSION__}
+          </span>
         </span>
       </div>
       <button className="search" onClick={onPalette}>
@@ -33,7 +39,8 @@ export function Sidebar({ projects, libraries, view, onView, onAddProject, onAdd
           <span className="nav-icon">⌂</span> Home
         </button>
         <button className={`nav-item${is('today') ? ' active' : ''}`} onClick={() => onView({ kind: 'today' })}>
-          <span className="nav-icon">☀</span> Today
+          <span className="nav-icon">☀</span> <span className="label">Today</span>
+          {todayLeft > 0 && <span className="nav-count">{todayLeft}</span>}
         </button>
         <button className={`nav-item${is('art') ? ' active' : ''}`} onClick={() => onView({ kind: 'art' })}>
           <span className="nav-icon">✎</span> Art queue

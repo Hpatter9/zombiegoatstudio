@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AssetLibrary, ProjectSummary, RegisterResult } from '@shared/types';
 import type { ProjectClaude } from '@shared/claude';
+import type { TodayEntry } from '@shared/today';
+import { TodayView } from './components/TodayView';
 import { AddProject } from './components/AddProject';
 import { Sidebar } from './components/Sidebar';
 import { buildCommands, CommandPalette, ShortcutHelp } from './components/CommandPalette';
-import { isTyping, TABS, type View } from './ui';
+import { isTyping, TABS, type Tab, type View } from './ui';
 import { Home } from './components/Home';
 import { ProjectPage } from './components/ProjectPage';
 import { Placeholder } from './components/Placeholder';
@@ -15,6 +17,7 @@ export function App() {
   const [view, setView] = useState<View>({ kind: 'home' });
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
   const [claude, setClaude] = useState<Record<string, ProjectClaude>>({});
+  const [today, setToday] = useState<TodayEntry[] | null>(null);
   const [overlay, setOverlay] = useState<'palette' | 'help' | 'add' | 'github' | null>(null);
 
   const refresh = useCallback(async () => {
@@ -76,6 +79,34 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [overlay, projects]);
+
+  // Today: read now, when the list changes, and when any project's files change (a tick, a renamed task).
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      window.studio
+        .today()
+        .then((t) => alive && setToday(t))
+        .catch(() => undefined);
+    void load();
+    const stopA = window.studio.onTodayChanged(() => void load());
+    const stopB = window.studio.onProjectChanged(() => void load());
+    return () => {
+      alive = false;
+      stopA();
+      stopB();
+    };
+  }, []);
+
+  const toggleToday = useCallback(async (projectPath: string, taskId: string, on: boolean) => {
+    try {
+      setToday(on ? await window.studio.todayAdd(projectPath, taskId) : await window.studio.todayRemove(projectPath, taskId));
+    } catch (e) {
+      setNotice({ text: (e as Error).message, bad: true });
+    }
+  }, []);
+
+  const open = (path: string, tab: Tab = 'Overview', task?: string) => setView({ kind: 'project', path, tab, task });
 
   // What Claude is doing: read now, when a local session log or a project changes, and every 20 seconds.
   useEffect(() => {
@@ -172,22 +203,24 @@ export function App() {
         onPalette={() => setOverlay('palette')}
         onGitHub={() => setOverlay('github')}
         onHelp={() => setOverlay('help')}
+        todayLeft={(today ?? []).filter((e) => !e.task?.done).length}
       />
       <main className="main">
-        {view.kind === 'home' && <Home projects={projects} claude={claude} onOpen={(path, tab) => setView({ kind: 'project', path, tab: tab ?? 'Overview' })} onAdd={addProject} />}
+        {view.kind === 'home' && <Home projects={projects} claude={claude} today={today} onOpen={open} onToday={() => setView({ kind: 'today' })} onAdd={addProject} />}
         {view.kind === 'project' && current && (
           <ProjectPage
             summary={current}
             claude={claude[current.path]}
             tab={view.tab}
+            focusTask={view.task}
+            today={today}
+            onToggleToday={(id, on) => void toggleToday(current.path, id, on)}
             onTab={(tab) => setView({ kind: 'project', path: current.path, tab })}
             onRemove={() => removeProject(current)}
             onNotice={notify}
           />
         )}
-        {view.kind === 'today' && (
-          <Placeholder title="Today" text="Tasks you pick for the day from any backlog will be listed here. This arrives in milestone 3." />
-        )}
+        {view.kind === 'today' && <TodayView projects={projects ?? []} entries={today} onChange={setToday} onOpen={open} onNotice={notify} />}
         {view.kind === 'art' && (
           <Placeholder
             title="Art queue"

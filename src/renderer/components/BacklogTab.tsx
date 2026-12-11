@@ -7,7 +7,16 @@ type Layout = 'board' | 'list';
 
 const DRAG_TYPE = 'application/x-studio-task';
 
-export function BacklogTab({ text, edit }: { text: string | null; edit: EditFn }) {
+interface Props {
+  text: string | null;
+  edit: EditFn;
+  /** A task to scroll to and highlight, when the backlog is opened from Today. */
+  focusTask?: string;
+  inToday: Set<string>;
+  onToggleToday(taskId: string, on: boolean): void;
+}
+
+export function BacklogTab({ text, edit, focusTask, inToday, onToggleToday }: Props) {
   const [dropAt, setDropAt] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(() => localStorage.getItem('backlog.showDone') !== 'no');
   const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem('backlog.layout') as Layout) || 'board');
@@ -23,6 +32,21 @@ export function BacklogTab({ text, edit }: { text: string | null; edit: EditFn }
     setShowDone(v);
     localStorage.setItem('backlog.showDone', v ? 'yes' : 'no');
   };
+
+  // Opened from Today: show that task, even if a filter or "Show ticked" would hide it.
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusTask) return;
+    setQuery('');
+    setTag(null);
+    setFlash(focusTask);
+    const t = setTimeout(() => document.querySelector(`[data-task="${focusTask}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+    const off = setTimeout(() => setFlash(null), 2400);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(off);
+    };
+  }, [focusTask]);
 
   // N adds a task, B switches board and list.
   useEffect(() => {
@@ -49,9 +73,10 @@ export function BacklogTab({ text, edit }: { text: string | null; edit: EditFn }
   const allTags = [...new Set(backlog.groups.flatMap((g) => g.tasks.flatMap((t) => t.tags)))].sort();
   const q = query.trim().toLowerCase();
   const visible = (t: Task) =>
-    (showDone || !t.done) &&
+    t.id === flash ||
+    ((showDone || !t.done) &&
     (!tag || t.tags.includes(tag)) &&
-    (!q || `${t.id} ${t.title} ${t.notes} ${t.tags.join(' ')}`.toLowerCase().includes(q));
+    (!q || `${t.id} ${t.title} ${t.notes} ${t.tags.join(' ')}`.toLowerCase().includes(q)));
 
   const drop = (e: DragEvent, group: string, beforeId?: string) => {
     const id = e.dataTransfer.getData(DRAG_TYPE);
@@ -121,6 +146,9 @@ export function BacklogTab({ text, edit }: { text: string | null; edit: EditFn }
                     task={t}
                     groups={groupNames}
                     edit={edit}
+                    flash={flash === t.id}
+                    today={inToday.has(t.id)}
+                    onToday={(on) => onToggleToday(t.id, on)}
                     dropHere={dropAt === `task:${t.id}`}
                     onDragOver={(e) => over(e, `task:${t.id}`)}
                     onDrop={(e) => drop(e, g.name, t.id)}
@@ -144,17 +172,21 @@ interface RowProps {
   task: Task;
   groups: string[];
   edit: EditFn;
+  flash: boolean;
+  today: boolean;
+  onToday(on: boolean): void;
   dropHere: boolean;
   onDragOver(e: DragEvent): void;
   onDrop(e: DragEvent): void;
 }
 
-function TaskRow({ task, groups, edit, dropHere, onDragOver, onDrop }: RowProps) {
+function TaskRow({ task, groups, edit, flash, today, onToday, dropHere, onDragOver, onDrop }: RowProps) {
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   return (
     <div
-      className={`task${task.done ? ' done' : ''}${dropHere ? ' drop-before' : ''}`}
+      data-task={task.id}
+      className={`task${task.done ? ' done' : ''}${dropHere ? ' drop-before' : ''}${flash ? ' flash' : ''}${today ? ' in-today' : ''}`}
       draggable={!editing}
       onDragStart={(e) => {
         e.dataTransfer.setData(DRAG_TYPE, task.id);
@@ -183,6 +215,11 @@ function TaskRow({ task, groups, edit, dropHere, onDragOver, onDrop }: RowProps)
                 {t === 'review' ? 'Ready for review' : `#${t}`}
               </span>
             ))}
+            {today && (
+              <span className="chip today-chip" title="On your Today list">
+                ☀ Today
+              </span>
+            )}
             {task.notes && !open && (
               <span className="note-flag" title="Has notes">
                 ≡
@@ -198,6 +235,11 @@ function TaskRow({ task, groups, edit, dropHere, onDragOver, onDrop }: RowProps)
               <button className="link small" onClick={() => setEditing(true)}>
                 Edit
               </button>
+              {!task.done && (
+                <button className="link small" onClick={() => onToday(!today)} title={today ? 'Take off Today' : 'Add to Today'}>
+                  {today ? '☀ Remove from Today' : '☀ Add to Today'}
+                </button>
+              )}
               <select
                 className="move-select"
                 value=""

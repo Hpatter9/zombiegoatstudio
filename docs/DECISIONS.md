@@ -92,3 +92,18 @@ Keyboard shortcuts are optional extras. Anything a shortcut does can also be don
 Search, GitHub account and Keyboard shortcuts; the Backlog has + New task, an Add task button, and a Move menu on each
 task as well as drag and drop; dialogs and the search menu have a close button. Shortcut hints are kept out of the
 main screens and live in the Keyboard shortcuts list.
+
+## Today
+
+- The list in settings holds only project + task ID + when it was picked. Titles, notes and ticks are read from the
+  project's BACKLOG.md every time, so a task renamed or ticked anywhere shows correctly, and a deleted ID shows as
+  "no longer in BACKLOG.md" with a Remove button.
+- Ticking in Today is the same edit as ticking in the backlog (one changed line, or one commit for a GitHub project).
+- Nothing is cleared automatically. Clear ticked takes off tasks ticked in their backlog; Clear all empties the list.
+  Tasks picked on an earlier day say when they were picked. Removing a project takes its tasks off Today.
+- Order is set with ↑ and ↓ buttons.
+
+## Version number
+
+`package.json` `version` goes up with every update (minor for a feature, patch for a fix). It is built into the
+renderer as `__APP_VERSION__`, shown under the app name in the sidebar, and names the Windows zip.

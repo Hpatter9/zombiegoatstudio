@@ -10,3 +10,6 @@ Electron + React + TypeScript + Vite (electron-vite) desktop app for Windows. Re
 - Parsers and writers live in `src/shared/` with round-trip tests: parse, write back, bytes must match.
 - Check your work: `npm run typecheck`, `npm test`, `npm run build`.
 - Never pass Claude Code a flag that skips permission checks.
+- Bump `version` in `package.json` with every update you ship (`npm version <x.y.z> --no-git-tag-version`, which also
+  updates package-lock.json): minor for a new feature or milestone, patch for a fix. The app shows it under its name in
+  the sidebar, and the Windows zip is named after it. Note the new version in the commit message.

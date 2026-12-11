@@ -2,13 +2,16 @@ import { useMemo, useState } from 'react';
 import type { Health } from '@shared/summary';
 import type { ProjectSummary } from '@shared/types';
 import type { ProjectClaude } from '@shared/claude';
+import type { TodayEntry } from '@shared/today';
 import { ago, agoTime, ClaudeBadge, health, HealthPill, Progress, type Tab } from '../ui';
 import { working } from './ProjectPage';
 
 interface Props {
   projects: ProjectSummary[] | null;
   claude: Record<string, ProjectClaude>;
-  onOpen(path: string, tab?: Tab): void;
+  today: TodayEntry[] | null;
+  onOpen(path: string, tab?: Tab, task?: string): void;
+  onToday(): void;
   onAdd(): void;
 }
 
@@ -23,7 +26,7 @@ function greeting(): string {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-export function Home({ projects, claude, onOpen, onAdd }: Props) {
+export function Home({ projects, claude, today, onOpen, onToday, onAdd }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('home.sort') as Sort) || 'attention');
 
@@ -112,6 +115,12 @@ export function Home({ projects, claude, onOpen, onAdd }: Props) {
         <>
           <div className="stats">
             <Stat label="Projects" value={stats.projects} sub={`${stats.active} active`} on={filter === 'all'} onClick={() => setFilter('all')} />
+            <Stat
+              label="Today"
+              value={(today ?? []).filter((e) => !e.task?.done).length}
+              sub={today?.length ? `${today.filter((e) => e.task?.done).length} of ${today.length} done` : 'nothing picked yet'}
+              onClick={onToday}
+            />
             <Stat label="Open tasks" value={stats.open} sub="across every backlog" />
             <Stat
               label="Ready for review"
@@ -169,6 +178,38 @@ export function Home({ projects, claude, onOpen, onAdd }: Props) {
             </section>
 
             <aside className="activity">
+              <h2 className="label-head">
+                Today
+                <span className="spacer" />
+                <button className="link small" onClick={onToday}>
+                  {today?.length ? 'Open' : 'Pick tasks'}
+                </button>
+              </h2>
+              {!today?.length ? (
+                <p className="muted small claude-quiet">Nothing picked for today.</p>
+              ) : (
+                <ol className="home-today">
+                  {today.slice(0, 6).map((e) => {
+                    const p = projects.find((x) => x.path === e.projectPath);
+                    return (
+                      <li key={`${e.projectPath}:${e.taskId}`} className={e.task?.done ? 'done' : ''}>
+                        <button className="home-today-item" onClick={() => onOpen(e.projectPath, 'Backlog', e.taskId)} title={p?.project?.name}>
+                          <span className="dot" style={{ background: p?.project?.color ?? 'var(--muted)' }} />
+                          <span className="ellipsis">{e.task?.title ?? e.taskId}</span>
+                          {e.task?.done && <span className="muted small">✓</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {today.length > 6 && (
+                    <li>
+                      <button className="link small" onClick={onToday}>
+                        and {today.length - 6} more
+                      </button>
+                    </li>
+                  )}
+                </ol>
+              )}
               <h2 className="label-head">Claude right now</h2>
               {claudeNow.length === 0 ? (
                 <p className="muted small claude-quiet">No Claude sessions in the last day, on this PC or in the cloud.</p>

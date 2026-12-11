@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { CHANNELS, EVENTS } from '../shared/api';
-import type { GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectSummary, RegisteredProject, RegisterResult } from '../shared/types';
+import type { AppSettings, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectSummary, RegisteredProject, RegisterResult } from '../shared/types';
 import { GitHubClient, GitHubError, parseRepoRef } from './github';
 import { nameFromFolder, PROJECT_COLORS, readSummaryFrom, scaffoldProject, starterFiles } from './project';
 import { applyEditTo, readFilesFrom } from './projectFiles';
@@ -15,6 +15,7 @@ import { TEMPLATES } from './templates';
 import { ProjectWatcher } from './watcher';
 import { claudeActivity, claudeHome, clearCloudCache } from './claudeActivity';
 import chokidar from 'chokidar';
+import { addToday, moveToday, removeToday, resolveToday, withoutDone, type TodayEntry } from '../shared/today';
 
 app.setName('Zombie Goat Studio');
 // Lets a test run point the app at its own settings folder.
@@ -180,6 +181,33 @@ function watchClaudeLogs(): void {
   app.on('will-quit', () => void w.close());
 }
 
+/** Today, with each task read from its project's backlog. Each project's backlog is read once. */
+async function todayEntries(): Promise<TodayEntry[]> {
+  const items = store.get().today;
+  const backlogs = new Map<string, string | null | Error>();
+  await Promise.all(
+    [...new Set(items.map((t) => t.projectPath))].map(async (key) => {
+      const p = registered(key);
+      if (!p) return;
+      try {
+        backlogs.set(key, await (await sourceFor(p)).read('.studio/BACKLOG.md'));
+      } catch (e) {
+        backlogs.set(key, e instanceof Error ? e : new Error(String(e)));
+      }
+    }),
+  );
+  return resolveToday(items, backlogs);
+}
+
+/** Saves a new Today list, tells the window, and gives back the list as it now is. */
+async function changeToday(change: (items: AppSettings['today']) => AppSettings['today']): Promise<TodayEntry[]> {
+  await store.update((s) => {
+    s.today = change(s.today);
+  });
+  win?.webContents.send(EVENTS.todayChanged);
+  return todayEntries();
+}
+
 async function takenIds(): Promise<string[]> {
   return (await Promise.all(store.get().projects.map(summaryOf))).flatMap((x) => (x.project ? [x.project.id] : []));
 }
@@ -219,6 +247,25 @@ function registerIpc(): void {
       s.today = s.today.filter((t) => !samePath(t.projectPath, projectPath));
     });
     watchRegistered();
+    win?.webContents.send(EVENTS.todayChanged);
+  });
+
+  ipcMain.handle(CHANNELS.today, () => todayEntries());
+  ipcMain.handle(CHANNELS.todayAdd, async (_e, projectPath: string, taskId: string) => {
+    const p = registered(projectPath);
+    if (!p || typeof taskId !== 'string' || !/^T-\d+$/.test(taskId)) throw new Error('That task is not in a registered project.');
+    return changeToday((l) => addToday(l, p.path, taskId, new Date().toISOString(), samePath));
+  });
+  ipcMain.handle(CHANNELS.todayRemove, async (_e, projectPath: string, taskId: string) =>
+    changeToday((l) => removeToday(l, String(projectPath), String(taskId), samePath)),
+  );
+  ipcMain.handle(CHANNELS.todayMove, async (_e, projectPath: string, taskId: string, delta: number) =>
+    changeToday((l) => moveToday(l, String(projectPath), String(taskId), delta < 0 ? -1 : 1, samePath)),
+  );
+  ipcMain.handle(CHANNELS.todayClear, async (_e, which: 'done' | 'all') => {
+    if (which === 'all') return changeToday(() => []);
+    const keep = withoutDone(await todayEntries());
+    return changeToday(() => keep);
   });
 
   ipcMain.handle(CHANNELS.listLibraries, async () => store.get().assetLibraries);

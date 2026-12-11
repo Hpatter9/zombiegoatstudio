@@ -18,6 +18,16 @@ const api: StudioApi = {
   githubListRepos: () => ipcRenderer.invoke(CHANNELS.githubListRepos),
   addGithubProject: (repo, branch) => ipcRenderer.invoke(CHANNELS.addGithubProject, repo, branch),
   claudeActivity: () => ipcRenderer.invoke(CHANNELS.claudeActivity),
+  today: () => ipcRenderer.invoke(CHANNELS.today),
+  todayAdd: (p, id) => ipcRenderer.invoke(CHANNELS.todayAdd, p, id),
+  todayRemove: (p, id) => ipcRenderer.invoke(CHANNELS.todayRemove, p, id),
+  todayMove: (p, id, delta) => ipcRenderer.invoke(CHANNELS.todayMove, p, id, delta),
+  todayClear: (which) => ipcRenderer.invoke(CHANNELS.todayClear, which),
+  onTodayChanged: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on(EVENTS.todayChanged, handler);
+    return () => ipcRenderer.removeListener(EVENTS.todayChanged, handler);
+  },
   onClaudeChanged: (listener) => {
     const handler = () => listener();
     ipcRenderer.on(EVENTS.claudeChanged, handler);

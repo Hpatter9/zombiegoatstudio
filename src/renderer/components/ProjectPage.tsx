@@ -6,6 +6,7 @@ import { LogTab } from './LogTab';
 import { BriefTab } from './BriefTab';
 import { ClaudeTab } from './ClaudeTab';
 import type { ProjectClaude } from '@shared/claude';
+import type { TodayEntry } from '@shared/today';
 import { ago, health, HealthPill, Progress, TABS, type Tab } from '../ui';
 
 /** Applies an edit and reports whether it worked. Problems are shown as a notice. */
@@ -15,12 +16,15 @@ interface Props {
   summary: ProjectSummary;
   claude?: ProjectClaude;
   tab: Tab;
+  focusTask?: string;
+  today: TodayEntry[] | null;
+  onToggleToday(taskId: string, on: boolean): void;
   onTab(tab: Tab): void;
   onRemove(): void;
   onNotice(text: string, bad?: boolean): void;
 }
 
-export function ProjectPage({ summary, claude, tab, onTab: setTab, onRemove, onNotice }: Props) {
+export function ProjectPage({ summary, claude, tab, focusTask, today, onToggleToday, onTab: setTab, onRemove, onNotice }: Props) {
   const [files, setFiles] = useState<ProjectFiles | null>(null);
   const root = summary.path;
 
@@ -147,7 +151,15 @@ export function ProjectPage({ summary, claude, tab, onTab: setTab, onRemove, onN
         ) : files === null ? null : (
           <>
             {tab === 'Overview' && <OverviewTab files={files} edit={edit} onOpenLog={() => setTab('Log')} />}
-            {tab === 'Backlog' && <BacklogTab text={files.backlog} edit={edit} />}
+            {tab === 'Backlog' && (
+              <BacklogTab
+                text={files.backlog}
+                edit={edit}
+                focusTask={focusTask}
+                inToday={new Set((today ?? []).filter((e) => e.projectPath === root).map((e) => e.taskId))}
+                onToggleToday={onToggleToday}
+              />
+            )}
             {tab === 'Claude' && <ClaudeTab data={claude} />}
             {tab === 'Art' && <p className="muted">This project's art requests and style guide. Arrives in milestone 5.</p>}
             {tab === 'Log' && <LogTab text={files.log} edit={edit} />}

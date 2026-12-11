@@ -2,6 +2,7 @@
 // access of its own; everything goes through these calls.
 
 import type { ProjectClaude } from './claude';
+import type { TodayEntry } from './today';
 import type { AssetLibrary, EditResult, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectFiles, ProjectSummary, RegisterResult } from './types';
 
 export interface StudioApi {
@@ -33,6 +34,17 @@ export interface StudioApi {
   claudeActivity(): Promise<Record<string, ProjectClaude>>;
   /** Called when a local Claude Code session log changes. Returns a function that stops listening. */
   onClaudeChanged(listener: () => void): () => void;
+  /** The Today list, each task read from its project's backlog. */
+  today(): Promise<TodayEntry[]>;
+  /** Adds a backlog task to Today (once). Each Today call gives back the list as it now is. */
+  todayAdd(projectPath: string, taskId: string): Promise<TodayEntry[]>;
+  todayRemove(projectPath: string, taskId: string): Promise<TodayEntry[]>;
+  /** Moves an item up (-1) or down (1). */
+  todayMove(projectPath: string, taskId: string, delta: number): Promise<TodayEntry[]>;
+  /** Empties Today, or takes off only the tasks ticked in their backlog. */
+  todayClear(which: 'done' | 'all'): Promise<TodayEntry[]>;
+  /** Called when the Today list changes. Returns a function that stops listening. */
+  onTodayChanged(listener: () => void): () => void;
   /** Called with a project's path whenever its Studio files change on disk. Returns a function that stops listening. */
   onProjectChanged(listener: (projectPath: string) => void): () => void;
 }
@@ -41,6 +53,7 @@ export interface StudioApi {
 export const EVENTS = {
   projectChanged: 'projects:changed',
   claudeChanged: 'claude:changed',
+  todayChanged: 'today:changed',
 } as const;
 
 export const CHANNELS = {
@@ -59,4 +72,9 @@ export const CHANNELS = {
   githubListRepos: 'github:listRepos',
   addGithubProject: 'github:addProject',
   claudeActivity: 'claude:activity',
-} as const satisfies Record<Exclude<keyof StudioApi, 'onProjectChanged' | 'onClaudeChanged'>, string>;
+  today: 'today:list',
+  todayAdd: 'today:add',
+  todayRemove: 'today:remove',
+  todayMove: 'today:move',
+  todayClear: 'today:clear',
+} as const satisfies Record<Exclude<keyof StudioApi, 'onProjectChanged' | 'onClaudeChanged' | 'onTodayChanged'>, string>;
