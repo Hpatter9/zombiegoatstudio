@@ -23,7 +23,7 @@ export function Sidebar({ projects, libraries, view, onView, onAddProject, onAdd
         <span className="brand-mark">🐐</span>
         <span className="brand-name">
           <span>
-            Zombie Goat <span className="muted">Studio</span>
+            Zombie Mafia <span className="muted">Studios</span>
           </span>
           <span className="version" title="App version">
             v{__APP_VERSION__}

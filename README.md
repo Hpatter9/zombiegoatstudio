@@ -1,4 +1,4 @@
-# Zombie Goat Studio
+# Zombie Mafia Studios
 
 A local desktop app (Windows) that shows every project Hunter is building on one screen, launches Claude Code on backlog
 tasks, and runs the art request queue for images made in ChatGPT. One person, one machine: no accounts, no server.
@@ -14,7 +14,7 @@ npm run dev        # the app with hot reload
 npm test           # the file layer's tests (Vitest)
 npm run typecheck
 npm run build      # into out/; npm start runs the built app
-npm run dist:win   # Windows zip into release/ (unzip, run Zombie Goat Studio.exe)
+npm run dist:win   # Windows zip into release/ (unzip, run Zombie Mafia Studios.exe)
 ```
 
 ## Progress

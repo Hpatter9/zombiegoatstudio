@@ -14,7 +14,7 @@ export function defaultSettings(): AppSettings {
     version: 1,
     projects: [],
     assetLibraries: [],
-    inboxDir: path.join(os.homedir(), 'Zombie Goat Studio', 'Inbox'),
+    inboxDir: path.join(os.homedir(), 'Zombie Mafia Studios', 'Inbox'),
     today: [],
     cloudSessions: [],
     window: { width: 1440, height: 900, maximized: false },

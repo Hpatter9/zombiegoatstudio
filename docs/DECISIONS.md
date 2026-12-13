@@ -5,7 +5,11 @@ Answers to the spec's open questions (2026-11-14), and choices made while buildi
 ## From Hunter
 
 - **Operating system:** Windows.
-- **Name:** Zombie Goat Studio (this repo, `Hpatter9/zombiegoatstudio`).
+- **Name:** Zombie Mafia Studios since 0.6.1 (Zombie Goat Studio before). The repo is still `Hpatter9/zombiegoatstudio`.
+  Where `%APPDATA%\Zombie Goat Studio` holds the settings and the new folder doesn't, the app keeps using the old
+  folder (not moved, because it holds the key that protects the GitHub token), so projects, Today and the GitHub
+  sign-in carry over. Projects registered before still have the old starter Now line,
+  which still counts as not written.
 - **Terminal for interactive sessions:** Windows Terminal (`wt.exe -d <folder>`), falling back to PowerShell when `wt` is missing.
 - **Send to Claude Code default:** interactive.
 - **Where approved art lands:** chosen per request. A request defaults to its project's `assetsDir`, and can target a
@@ -19,8 +23,8 @@ Answers to the spec's open questions (2026-11-14), and choices made while buildi
 
 - **Tooling:** electron-vite builds main, preload and renderer. The templates in `templates/` are bundled into the
   main process as raw strings (`src/main/templates.ts`), so the packaged app needs no extra files.
-- **Default inbox:** `%USERPROFILE%\Zombie Goat Studio\Inbox`, changeable in settings (milestone 5).
-- **Settings file:** `%APPDATA%\Zombie Goat Studio\settings.json`. If it can't be read, the broken file is copied aside
+- **Default inbox:** `%USERPROFILE%\Zombie Mafia Studios\Inbox`, changeable in settings (milestone 5).
+- **Settings file:** `%APPDATA%\Zombie Mafia Studios\settings.json` (or the old Zombie Goat Studio folder, see Name). If it can't be read, the broken file is copied aside
   as `settings.json.broken-<time>` rather than lost.
 - **New files are created without ever replacing one:** written in full under a temp name, then hard-linked into place
   (which fails if the name is taken), with an exclusive create as the fallback on drives that can't link.
@@ -130,7 +134,7 @@ The Studio files say where a project stands; the repo says what it is and how bu
 - **Cost:** a GitHub repo is read again only when its branch head moves (the file tree is one call per head), and
   at most every 3 minutes otherwise, for pull requests. A folder is read again when its Studio files change, or every
   3 minutes.
-- **Template status:** the starter Now line ("Registered with Zombie Goat Studio…") counts as not written: cards show
+- **Template status:** the starter Now line ("Registered with Zombie Mafia Studios…", or the old Zombie Goat Studio wording) counts as not written: cards show
   the repo's description instead, and the Overview asks for a real one.
 - **Placeholder names (0.3.1):** a name counts as the placeholder when it equals the title of its own project.json
   `id` (exact, so "SCRAPFALL" with id "scrapfall" counts as chosen), or the title of the folder's name. The id check

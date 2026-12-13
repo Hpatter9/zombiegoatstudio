@@ -10,10 +10,12 @@ export function titleFromSlug(base: string): string {
 }
 
 /** The Now line the STATUS.md template starts with. A project still showing it has not had its status written. */
-export const TEMPLATE_NOW = 'Registered with Zombie Goat Studio. Write where things stand here.';
+export const TEMPLATE_NOW = 'Registered with Zombie Mafia Studios. Write where things stand here.';
+/** The same line from before the app was renamed (0.6.1), still in projects registered earlier. */
+const OLD_TEMPLATE_NOW = 'Registered with Zombie Goat Studio. Write where things stand here.';
 
 export function isTemplateNow(line: string | null | undefined): boolean {
-  return !line || line.trim() === TEMPLATE_NOW;
+  return !line || line.trim() === TEMPLATE_NOW || line.trim() === OLD_TEMPLATE_NOW;
 }
 
 export interface GodotProject {

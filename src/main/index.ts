@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeImage, protocol, safeStorage
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { CHANNELS, EVENTS } from '../shared/api';
 import type { AppSettings, ClaudeSetup, CloudSessionRecord, ProjectArtImages, ProjectArtRequests, ProjectInsight, GitHubRepoChoice, GitHubStatus, ProjectEdit, ProjectSummary, RegisteredProject, RegisterResult } from '../shared/types';
 import { GitHubClient, GitHubError, parseRepoRef } from './github';
@@ -22,9 +23,21 @@ import { IMAGE } from '../shared/art';
 import { readProjectJson } from '../shared/summary';
 import { addToday, moveToday, removeToday, resolveToday, withoutDone, type TodayEntry } from '../shared/today';
 
-app.setName('Zombie Goat Studio');
+app.setName('Zombie Mafia Studios');
 // Lets a test run point the app at its own settings folder.
 if (process.env.ZGS_USER_DATA) app.setPath('userData', process.env.ZGS_USER_DATA);
+else useOldSettings();
+
+/**
+ * The app was called Zombie Goat Studio until 0.6.1. If its settings folder holds the settings (projects, Today, the
+ * GitHub sign-in and the key that protects it), keep using that folder, so nothing has to be set up again. It isn't
+ * moved: the key that protects the GitHub token lives in it, and moving it while the app runs could lose that.
+ */
+function useOldSettings(): void {
+  const now = app.getPath('userData');
+  const old = path.join(path.dirname(now), 'Zombie Goat Studio');
+  if (!existsSync(path.join(now, 'settings.json')) && existsSync(path.join(old, 'settings.json'))) app.setPath('userData', old);
+}
 
 const store = new SettingsStore(app.getPath('userData'));
 let win: BrowserWindow | null = null;
@@ -212,7 +225,7 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 560,
     show: false,
-    title: 'Zombie Goat Studio',
+    title: 'Zombie Mafia Studios',
     backgroundColor: '#14161b',
     autoHideMenuBar: true,
     webPreferences: {
@@ -601,7 +614,7 @@ function registerIpc(): void {
         { templates: TEMPLATES, date: today(), color: PROJECT_COLORS[store.get().projects.length % PROJECT_COLORS.length], takenIds: await takenIds(), type },
         name,
       );
-      created = await src.createMissing(files, 'Add Zombie Goat Studio files');
+      created = await src.createMissing(files, 'Add Zombie Mafia Studios files');
     } catch (e) {
       return { ok: false, error: `Couldn't add the Studio files on GitHub: ${(e as Error).message}`, created: [] };
     }

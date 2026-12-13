@@ -68,7 +68,7 @@ export class GitHubClient {
         Authorization: `Bearer ${this.token}`,
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'zombie-goat-studio',
+        'User-Agent': 'zombie-mafia-studios',
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,

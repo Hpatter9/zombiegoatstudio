@@ -221,7 +221,7 @@ export function App() {
 
   const removeProject = async (p: ProjectSummary) => {
     const name = nameOf(p);
-    if (!window.confirm(`Remove ${name} from Zombie Goat Studio?\n\nIts folder and .studio files are left exactly as they are.`)) return;
+    if (!window.confirm(`Remove ${name} from Zombie Mafia Studios?\n\nIts folder and .studio files are left exactly as they are.`)) return;
     await window.studio.removeProject(p.path);
     setView({ kind: 'home' });
     await refresh();

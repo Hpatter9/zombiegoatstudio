@@ -117,6 +117,7 @@ describe('reading a repo', () => {
   });
 
   it('knows the template status and the default name', () => {
+    expect(isTemplateNow('Registered with Zombie Mafia Studios. Write where things stand here.')).toBe(true);
     expect(isTemplateNow('Registered with Zombie Goat Studio. Write where things stand here.')).toBe(true);
     expect(isTemplateNow(null)).toBe(true);
     expect(isTemplateNow('Playtest build')).toBe(false);

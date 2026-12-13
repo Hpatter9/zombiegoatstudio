@@ -4,7 +4,7 @@ Last updated: {{date}}
 
 ## Now
 
-- Registered with Zombie Goat Studio. Write where things stand here.
+- Registered with Zombie Mafia Studios. Write where things stand here.
 
 ## Next
 

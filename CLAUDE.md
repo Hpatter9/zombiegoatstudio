@@ -1,4 +1,4 @@
-# Zombie Goat Studio
+# Zombie Mafia Studios
 
 Electron + React + TypeScript + Vite (electron-vite) desktop app for Windows. Read `docs/SPEC.md` (the build spec) and
 `docs/DECISIONS.md` before changing behaviour; the README lists which milestone is next.

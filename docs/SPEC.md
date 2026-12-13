@@ -1,6 +1,6 @@
 # Studio App: Build Spec
 
-Nov 14, 2026 · Hunter. (The app is named Zombie Goat Studio; see `DECISIONS.md` for the answers to the open questions.)
+Nov 14, 2026 · Hunter. (The app is named Zombie Mafia Studios, called Zombie Goat Studio until 0.6.1; see `DECISIONS.md` for the answers to the open questions.)
 
 ## Overview
 

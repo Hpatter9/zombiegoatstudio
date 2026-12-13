@@ -1,6 +1,6 @@
 # Art requests
 
-Every art request for this project, newest group last. Zombie Goat Studio reads this file and shows each request on the
+Every art request for this project, newest group last. Zombie Mafia Studios reads this file and shows each request on the
 project's Art tab and in the Art queue. Point ChatGPT (or another artist) at this file to draw them; the style rules
 are in `STYLE.md` beside it.
 

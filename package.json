@@ -1,7 +1,7 @@
 {
-  "name": "zombie-goat-studio",
-  "productName": "Zombie Goat Studio",
-  "version": "0.6.0",
+  "name": "zombie-mafia-studios",
+  "productName": "Zombie Mafia Studios",
+  "version": "0.6.1",
   "private": true,
   "description": "One screen for every project: status, backlog, Claude Code sessions and the art queue.",
   "main": "out/main/index.js",
@@ -30,10 +30,10 @@
   "dependencies": {
     "chokidar": "4.0.3"
   },
-  "author": "Zombie Goat Studio",
+  "author": "Zombie Mafia Studios",
   "build": {
-    "appId": "com.zombiegoat.studio",
-    "productName": "Zombie Goat Studio",
+    "appId": "com.zombiemafia.studios",
+    "productName": "Zombie Mafia Studios",
     "directories": {
       "output": "release"
     },
@@ -43,7 +43,7 @@
     ],
     "win": {
       "signAndEditExecutable": false,
-      "artifactName": "Zombie-Goat-Studio-${version}-win-x64.${ext}"
+      "artifactName": "Zombie-Mafia-Studios-${version}-win-x64.${ext}"
     }
   }
 }
